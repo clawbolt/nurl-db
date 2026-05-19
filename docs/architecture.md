@@ -19,9 +19,12 @@ The current storage layer adds:
 - `src/env.nu`: environment handles, named database catalog replay, and database create/open records
 - `src/tree.nu`: an in-memory sorted byte-key index backed by owned key/value copies
 - `src/cursor.nu`: ordered cursor movement over the visible database tree
+- `src/recovery.nu`: recovery inspection helpers for log/checkpoint state
 
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error.
 
 Database `put`, `get`, and `delete` are currently autocommit operations. Writes append package-owned put/delete records to the log, then update the in-memory tree. Reopening an environment replays catalog and data records to rebuild visible state. The tree module is intentionally a small sorted-index slice first; replacing its internals with a real high-fanout B+tree should not change the public database or cursor API.
 
 Transactions use deterministic no-wait record locks keyed by database id and byte key. Transactional put/delete records are written with a nonzero transaction id, remain private in the transaction write set, and become globally visible only after the commit record is appended. Abort and uncommitted records are ignored during replay. Autocommit database operations are layered over begin/write/commit.
+
+Checkpoints are durable snapshot records. A checkpoint captures the current catalog, visible tree contents, and next id counters; environment open restores the newest checkpoint snapshot first, then replays only later records. Checkpoint creation is rejected while write locks exist so no transaction can commit after the checkpoint with pre-checkpoint write records that would otherwise be skipped.

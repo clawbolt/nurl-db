@@ -31,6 +31,7 @@ Payload v1 shapes:
 
 - put: `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - delete: `u32 key_len`, key bytes
+- checkpoint: `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - database create: `u64 database_id`, `u32 name_len`, UTF-8 name bytes
 - transaction begin/commit/abort: empty payload; the transaction id lives in the record header
 

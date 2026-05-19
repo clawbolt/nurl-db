@@ -2,6 +2,7 @@
 
 $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
+$ `stdlib/std/bytes.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
@@ -9,6 +10,7 @@ $ `nurl-db/src/log.nu`
 $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/lock.nu`
 $ `nurl-db/src/txn.nu`
+$ `nurl-db/src/recovery.nu`
 
 : DbEntry {
     i id
@@ -198,6 +200,165 @@ $ `nurl-db/src/txn.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ __checkpoint_payload *EnvState st → !( Vec u ) NurlDbErr {
+    : i db_count ( vec_len [DbEntry] . st catalog )
+    : ( Vec u ) out ( vec_with_cap [u] 128 )
+    ( bytes_push_u64_be out # u64 . st next_db_id )
+    ( bytes_push_u64_be out # u64 . st next_txn_id )
+    ( bytes_push_u32_be out # u32 db_count )
+    : ~ i k 0
+    ~ < k db_count {
+        : ?DbEntry db_opt ( vec_get [DbEntry] . st catalog k )
+        ?? db_opt {
+            T db → {
+                : ( Vec u ) name_bytes ( bytes_from_str ( string_data . db name ) )
+                : ?Tree tree_opt ( __store_find . st stores . db id )
+                ?? tree_opt {
+                    T tree → {
+                        ( bytes_push_u64_be out # u64 . db id )
+                        ( bytes_push_u32_be out # u32 ( vec_len [u] name_bytes ) )
+                        ( vec_extend [u] out name_bytes )
+                        : i n ( tree_len tree )
+                        ( bytes_push_u32_be out # u32 n )
+                        : ~ i j 0
+                        ~ < j n {
+                            : ?( Vec u ) key_opt ( tree_key_at tree j )
+                            : ?( Vec u ) val_opt ( tree_value_at tree j )
+                            ?? key_opt {
+                                T key → {
+                                    ?? val_opt {
+                                        T value → {
+                                            ( bytes_push_u32_be out # u32 ( vec_len [u] key ) )
+                                            ( vec_extend [u] out key )
+                                            ( bytes_push_u32_be out # u32 ( vec_len [u] value ) )
+                                            ( vec_extend [u] out value )
+                                            ( vec_free [u] value )
+                                        }
+                                        F empty_v → {
+                                            ( vec_free [u] key )
+                                            ( vec_free [u] empty_v )
+                                            ( vec_free [u] name_bytes )
+                                            ( vec_free [u] out )
+                                            ^ @ !( Vec u ) NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                        }
+                                    }
+                                    ( vec_free [u] key )
+                                }
+                                F empty_k → {
+                                    ( vec_free [u] empty_k )
+                                    ?? val_opt { T value → ( vec_free [u] value ) F empty_v → ( vec_free [u] empty_v ) }
+                                    ( vec_free [u] name_bytes )
+                                    ( vec_free [u] out )
+                                    ^ @ !( Vec u ) NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                }
+                            }
+                            = j + j 1
+                        }
+                    }
+                    F _ → {
+                        ( vec_free [u] name_bytes )
+                        ( vec_free [u] out )
+                        ^ @ !( Vec u ) NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                    }
+                }
+                ( vec_free [u] name_bytes )
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !( Vec u ) NurlDbErr { T out }
+}
+
+@ __checkpoint_load *EnvState st ( Vec u ) payload → !v NurlDbErr {
+    : ~ i off 0
+    : ?u64 next_db_opt ( bytes_read_u64_be payload off )
+    ?? next_db_opt {
+        T x → { = . st next_db_id # i x = off + off 8 }
+        F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+    : ?u64 next_txn_opt ( bytes_read_u64_be payload off )
+    ?? next_txn_opt {
+        T x → { = . st next_txn_id # i x = off + off 8 }
+        F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+    : ?u32 db_count_opt ( bytes_read_u32_be payload off )
+    : ~ i db_count 0
+    ?? db_count_opt {
+        T x → { = db_count # i x = off + off 4 }
+        F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+    : ~ i k 0
+    ~ < k db_count {
+        : ?u64 db_id_opt ( bytes_read_u64_be payload off )
+        : ~ i db_id 0
+        ?? db_id_opt {
+            T x → { = db_id # i x = off + off 8 }
+            F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        }
+        : ?u32 name_len_opt ( bytes_read_u32_be payload off )
+        : ~ i name_len 0
+        ?? name_len_opt {
+            T x → { = name_len # i x = off + off 4 }
+            F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        }
+        ? > + off name_len ( vec_len [u] payload ) {
+            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        } {}
+        : ( Vec u ) name_bytes ( bytes_slice payload off + off name_len )
+        : String name ( bytes_to_str name_bytes )
+        ( vec_free [u] name_bytes )
+        = off + off name_len
+        ( __catalog_add . st catalog db_id ( string_data name ) )
+        : Tree tree ( __store_ensure . st stores db_id )
+        ( string_free name )
+        : ?u32 entry_count_opt ( bytes_read_u32_be payload off )
+        : ~ i entry_count 0
+        ?? entry_count_opt {
+            T x → { = entry_count # i x = off + off 4 }
+            F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        }
+        : ~ i j 0
+        ~ < j entry_count {
+            : ?u32 key_len_opt ( bytes_read_u32_be payload off )
+            : ~ i key_len 0
+            ?? key_len_opt {
+                T x → { = key_len # i x = off + off 4 }
+                F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            }
+            ? > + off key_len ( vec_len [u] payload ) {
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+            : ( Vec u ) key ( bytes_slice payload off + off key_len )
+            = off + off key_len
+            : ?u32 value_len_opt ( bytes_read_u32_be payload off )
+            : ~ i value_len 0
+            ?? value_len_opt {
+                T x → { = value_len # i x = off + off 4 }
+                F _ → {
+                    ( vec_free [u] key )
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                }
+            }
+            ? > + off value_len ( vec_len [u] payload ) {
+                ( vec_free [u] key )
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+            : ( Vec u ) value ( bytes_slice payload off + off value_len )
+            = off + off value_len
+            ( tree_put tree key value )
+            ( vec_free [u] key )
+            ( vec_free [u] value )
+            = j + j 1
+        }
+        = k + k 1
+    }
+    ? != off ( vec_len [u] payload ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ __catalog_replay *EnvState st → !v NurlDbErr {
     : !LogScanResult NurlDbErr scan_r ( log_scan_home ( string_data . . st config home ) )
     ?? scan_r {
@@ -205,11 +366,45 @@ $ `nurl-db/src/txn.nu`
         T scan → {
             : ( Vec ReplayTxn ) pending ( vec_new [ReplayTxn] )
             : i n ( vec_len [NdbRecord] . scan records )
+            : ~ i checkpoint_lsn 0
+            : ~ i checkpoint_index -1
+            : ~ i ck 0
+            ~ < ck n {
+                : ?NdbRecord ck_rec_opt ( vec_get [NdbRecord] . scan records ck )
+                ?? ck_rec_opt {
+                    T ck_rec → {
+                        ? == . ck_rec kind ( ndb_record_checkpoint ) {
+                            = checkpoint_lsn . ck_rec lsn
+                            = checkpoint_index ck
+                        } {}
+                    }
+                    F _ → {}
+                }
+                = ck + ck 1
+            }
+            ? >= checkpoint_index 0 {
+                : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
+                ?? checkpoint_rec {
+                    T rec → {
+                        : !v NurlDbErr cp_r ( __checkpoint_load st . rec payload )
+                        ?? cp_r {
+                            F e → {
+                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                ( log_scan_result_free scan )
+                                ^ @ !v NurlDbErr { F e }
+                            }
+                            T _ → {}
+                        }
+                    }
+                    F _ → {}
+                }
+            } {}
             : ~ i k 0
             ~ < k n {
                 : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
                 ?? got {
                     T rec → {
+                        ? > . rec lsn checkpoint_lsn {
                         ? >= . rec txn_id . st next_txn_id { = . st next_txn_id + . rec txn_id 1 } {}
                         ? == . rec kind ( ndb_record_db_create ) {
                             : ?i id_opt ( format_payload_db_create_id . rec payload )
@@ -344,6 +539,7 @@ $ `nurl-db/src/txn.nu`
                             }
                             ? >= . rec txn_id . st next_txn_id { = . st next_txn_id + . rec txn_id 1 } {}
                         } {}
+                        } {}
                     }
                     F _ → {}
                 }
@@ -409,6 +605,22 @@ $ `nurl-db/src/txn.nu`
             ( lock_table_free . st locks )
             ( nurl_free . env ctl )
             ^ @ !v NurlDbErr { T 0 }
+        }
+    }
+}
+
+@ env_checkpoint Environment env → !i NurlDbErr {
+    : *EnvState st # *EnvState . env ctl
+    ? > ( lock_count . st locks ) 0 {
+        ^ @ !i NurlDbErr { F @ NurlDbErr { DbLockConflict } }
+    } {}
+    : !( Vec u ) NurlDbErr payload_r ( __checkpoint_payload st )
+    ?? payload_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T payload → {
+            : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_checkpoint ) 0 0 payload )
+            ( vec_free [u] payload )
+            ^ append_r
         }
     }
 }
