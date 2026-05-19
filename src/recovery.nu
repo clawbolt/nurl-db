@@ -10,6 +10,7 @@ $ `nurl-db/src/log.nu`
     i latest_checkpoint_lsn
     i highest_commit_lsn
     i open_txn_count
+    i latest_checkpoint_file
 }
 
 @ __active_find ( Vec i ) active i txn_id → ?i {
@@ -51,6 +52,7 @@ $ `nurl-db/src/log.nu`
         T scan → {
             : ( Vec i ) active ( vec_new [i] )
             : ~ i checkpoint_lsn 0
+            : ~ i checkpoint_file -1
             : ~ i commit_lsn 0
             : i n ( vec_len [NdbRecord] . scan records )
             : ~ i k 0
@@ -81,7 +83,19 @@ $ `nurl-db/src/log.nu`
                 checkpoint_lsn
                 commit_lsn
                 ( vec_len [i] active )
+                checkpoint_file
             }
+            ? > checkpoint_lsn 0 {
+                : !i NurlDbErr file_r ( log_record_file_for_lsn home checkpoint_lsn )
+                ?? file_r {
+                    T fid → = . info latest_checkpoint_file fid
+                    F e → {
+                        ( vec_free [i] active )
+                        ( log_scan_result_free scan )
+                        ^ @ !RecoveryInfo NurlDbErr { F e }
+                    }
+                }
+            } {}
             ( vec_free [i] active )
             ( log_scan_result_free scan )
             ^ @ !RecoveryInfo NurlDbErr { T info }

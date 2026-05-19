@@ -5,6 +5,7 @@ $ `nurl-db/src/config.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`
+$ `nurl-db/src/cleaner.nu`
 $ `nurl-db/src/env.nu`
 $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/cursor.nu`

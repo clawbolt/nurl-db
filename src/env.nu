@@ -11,6 +11,7 @@ $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/lock.nu`
 $ `nurl-db/src/txn.nu`
 $ `nurl-db/src/recovery.nu`
+$ `nurl-db/src/cleaner.nu`
 
 : DbEntry {
     i id
@@ -620,7 +621,28 @@ $ `nurl-db/src/recovery.nu`
         T payload → {
             : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_checkpoint ) 0 0 payload )
             ( vec_free [u] payload )
-            ^ append_r
+            ?? append_r {
+                F e → ^ @ !i NurlDbErr { F e }
+                T lsn → {
+                    : !v NurlDbErr sync_r ( log_sync . st log )
+                    ?? sync_r {
+                        F e → ^ @ !i NurlDbErr { F e }
+                        T _ → ^ @ !i NurlDbErr { T lsn }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ env_clean Environment env → !CleanerStats NurlDbErr {
+    : *EnvState st # *EnvState . env ctl
+    : !i NurlDbErr checkpoint_r ( env_checkpoint env )
+    ?? checkpoint_r {
+        F e → ^ @ !CleanerStats NurlDbErr { F e }
+        T checkpoint_lsn → {
+            : i checkpoint_file ( log_current_file . st log )
+            ^ ( cleaner_retire_before_checkpoint ( string_data . . st config home ) checkpoint_file checkpoint_lsn )
         }
     }
 }
