@@ -12,3 +12,10 @@ The first package layer contains only shared vocabulary:
 - `src/db.nu`: public umbrella import
 
 The storage layers planned after this scaffold are log manager, environment catalog, in-memory B+tree, transactions, checkpoint/recovery, cleaner, and bindings.
+
+The current storage layer adds:
+
+- `src/log.nu`: append-only `.ndb` log files, hex file naming, LSN allocation, rotation, and deterministic log scanning
+- `src/env.nu`: environment handles, named database catalog replay, and database create/open records
+
+Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error.

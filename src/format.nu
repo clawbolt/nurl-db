@@ -35,6 +35,8 @@ $ `nurl-db/src/errors.nu`
 @ ndb_record_checkpoint → i { ^ 3 }
 @ ndb_record_commit → i { ^ 4 }
 @ ndb_record_abort → i { ^ 5 }
+@ ndb_record_db_create → i { ^ 6 }
+@ ndb_record_db_delete → i { ^ 7 }
 
 @ ndb_record_type_name i kind → s {
     ? == kind ( ndb_record_put ) { ^ `put` } {}
@@ -42,6 +44,8 @@ $ `nurl-db/src/errors.nu`
     ? == kind ( ndb_record_checkpoint ) { ^ `checkpoint` } {}
     ? == kind ( ndb_record_commit ) { ^ `commit` } {}
     ? == kind ( ndb_record_abort ) { ^ `abort` } {}
+    ? == kind ( ndb_record_db_create ) { ^ `db-create` } {}
+    ? == kind ( ndb_record_db_delete ) { ^ `db-delete` } {}
     ^ `unknown`
 }
 
@@ -51,6 +55,8 @@ $ `nurl-db/src/errors.nu`
     ? == kind ( ndb_record_checkpoint ) { ^ T } {}
     ? == kind ( ndb_record_commit ) { ^ T } {}
     ? == kind ( ndb_record_abort ) { ^ T } {}
+    ? == kind ( ndb_record_db_create ) { ^ T } {}
+    ? == kind ( ndb_record_db_delete ) { ^ T } {}
     ^ F
 }
 
@@ -132,6 +138,41 @@ $ `nurl-db/src/errors.nu`
     ( bytes_push_u32_be out # u32 kn )
     ( vec_extend [u] out key )
     ^ out
+}
+
+@ format_payload_db_create i db_id s name → ( Vec u ) {
+    : ( Vec u ) name_bytes ( bytes_from_str name )
+    : i name_len ( vec_len [u] name_bytes )
+    : ( Vec u ) out ( vec_with_cap [u] + 12 name_len )
+    ( bytes_push_u64_be out # u64 db_id )
+    ( bytes_push_u32_be out # u32 name_len )
+    ( vec_extend [u] out name_bytes )
+    ( vec_free [u] name_bytes )
+    ^ out
+}
+
+@ format_payload_db_create_id ( Vec u ) payload → ?i {
+    : ?u64 got ( bytes_read_u64_be payload 0 )
+    ?? got {
+        T x → ^ @ ?i { T # i x }
+        F _ → ^ @ ?i { F 0 }
+    }
+}
+
+@ format_payload_db_create_name ( Vec u ) payload → ?String {
+    : ?u32 len_opt ( bytes_read_u32_be payload 8 )
+    : ~ i name_len 0
+    ?? len_opt {
+        T x → = name_len # i x
+        F _ → ^ @ ?String { F ( string_new ) }
+    }
+    ? != ( vec_len [u] payload ) + 12 name_len {
+        ^ @ ?String { F ( string_new ) }
+    } {}
+    : ( Vec u ) slice ( bytes_slice payload 12 + 12 name_len )
+    : String out ( bytes_to_str slice )
+    ( vec_free [u] slice )
+    ^ @ ?String { T out }
 }
 
 @ format_encode_record NdbRecord r → ( Vec u ) {

@@ -3,3 +3,5 @@
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/format.nu`
+$ `nurl-db/src/log.nu`
+$ `nurl-db/src/env.nu`

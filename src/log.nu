@@ -1,0 +1,360 @@
+// nurl-db/src/log.nu — append-only .ndb log manager.
+
+$ `stdlib/core/string.nu`
+$ `stdlib/core/vec.nu`
+$ `stdlib/std/bytes.nu`
+$ `stdlib/std/cmp.nu`
+$ `stdlib/std/fs.nu`
+$ `stdlib/std/path.nu`
+$ `stdlib/std/sort.nu`
+$ `nurl-db/src/config.nu`
+$ `nurl-db/src/errors.nu`
+$ `nurl-db/src/format.nu`
+
+: LogState {
+    String home
+    i current_file
+    i current_offset
+    i next_lsn
+    i log_file_max
+    DurabilityPolicy durability
+    DurableFile file
+}
+
+: LogManager { s ctl }
+
+: LogScanResult {
+    ( Vec NdbRecord ) records
+    i max_lsn
+    i file_count
+    i partial_tail
+    i valid_offset
+}
+
+@ __db_io → NurlDbErr {
+    ^ @ NurlDbErr { DbIo }
+}
+
+@ __hex_digit i n → i {
+    ? < n 10 { ^ + 48 n } {}
+    ^ + 87 n
+}
+
+@ log_file_name i file_id → String {
+    : String out ( string_with_cap 12 )
+    : ~ i shift 28
+    ~ >= shift 0 {
+        : i d & >> file_id shift 15
+        ( string_push_char out ( __hex_digit d ) )
+        = shift - shift 4
+    }
+    ( string_push_str out `.ndb` )
+    ^ out
+}
+
+@ log_file_path s home i file_id → String {
+    : String name ( log_file_name file_id )
+    : String path ( path_join home ( string_data name ) )
+    ( string_free name )
+    ^ path
+}
+
+@ __is_ndb_name String name → b {
+    ? != ( string_len name ) 12 { ^ F } {}
+    ? != ( string_get name 8 ) 46 { ^ F } {}
+    ? != ( string_get name 9 ) 110 { ^ F } {}
+    ? != ( string_get name 10 ) 100 { ^ F } {}
+    ? != ( string_get name 11 ) 98 { ^ F } {}
+    ^ T
+}
+
+@ __open_file s home i file_id → !DurableFile NurlDbErr {
+    : String path ( log_file_path home file_id )
+    : s mode ? ( file_exists ( string_data path ) ) `r+b` `w+b`
+    : !DurableFile IoErr opened ( durable_file_open ( string_data path ) mode )
+    ( string_free path )
+    ?? opened {
+        T f → ^ @ !DurableFile NurlDbErr { T f }
+        F _ → ^ @ !DurableFile NurlDbErr { F ( __db_io ) }
+    }
+}
+
+@ __scan_bytes ( Vec u ) data → !LogScanResult NurlDbErr {
+    : ( Vec NdbRecord ) records ( vec_new [NdbRecord] )
+    : i n ( vec_len [u] data )
+    : ~ i off 0
+    : ~ i max_lsn 0
+    : ~ i partial_tail 0
+    : ~ b going T
+    ~ going {
+        ? >= off n {
+            = going F
+        } {
+            ? < - n off ( ndb_header_len ) {
+                ? < off n { = partial_tail 1 } {}
+                = going F
+            } {
+                : ?u32 payload_len_opt ( bytes_read_u32_be data + off 32 )
+                : ~ i payload_len 0
+                ?? payload_len_opt {
+                    T x → = payload_len # i x
+                    F _ → {
+                        ( vec_free_with [NdbRecord] records \ NdbRecord r → v { ( ndb_record_free r ) } )
+                        ^ @ !LogScanResult NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                    }
+                }
+                : i total + ( ndb_header_len ) payload_len
+                ? > + off total n {
+                    = partial_tail 1
+                    = going F
+                } {
+                    : ( Vec u ) rec_bytes ( bytes_slice data off + off total )
+                    : !NdbRecord NurlDbErr decoded ( format_decode_record rec_bytes )
+                    ( vec_free [u] rec_bytes )
+                    ?? decoded {
+                        T rec → {
+                            ? > . rec lsn max_lsn { = max_lsn . rec lsn } {}
+                            ( vec_push [NdbRecord] records rec )
+                            = off + off total
+                        }
+                        F e → {
+                            ( vec_free_with [NdbRecord] records \ NdbRecord r → v { ( ndb_record_free r ) } )
+                            ^ @ !LogScanResult NurlDbErr { F e }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ^ @ !LogScanResult NurlDbErr { T @ LogScanResult { records max_lsn 0 partial_tail off } }
+}
+
+@ __collect_log_files s home → !( Vec String ) NurlDbErr {
+    : !( Vec String ) IoErr entries_r ( dir_list home )
+    ?? entries_r {
+        F _ → ^ @ !( Vec String ) NurlDbErr { F ( __db_io ) }
+        T entries → {
+            : ( Vec String ) files ( vec_new [String] )
+            : i n ( vec_len [String] entries )
+            : ~ i k 0
+            ~ < k n {
+                : ?String got ( vec_get [String] entries k )
+                ?? got {
+                    T entry → {
+                        ? ( __is_ndb_name entry ) {
+                            ( vec_push [String] files entry )
+                        } {
+                            ( string_free entry )
+                        }
+                    }
+                    F _ → {}
+                }
+                = k + k 1
+            }
+            ( vec_free [String] entries )
+            ( sort_by [String] files \ String a String b → i { ^ ( cmp_string a b ) } )
+            ^ @ !( Vec String ) NurlDbErr { T files }
+        }
+    }
+}
+
+@ log_scan_home s home → !LogScanResult NurlDbErr {
+    : !( Vec String ) NurlDbErr files_r ( __collect_log_files home )
+    ?? files_r {
+        F e → ^ @ !LogScanResult NurlDbErr { F e }
+        T files → {
+            : ( Vec NdbRecord ) all ( vec_new [NdbRecord] )
+            : ~ i max_lsn 0
+            : ~ i partial_tail 0
+            : ~ i valid_offset 0
+            : i count ( vec_len [String] files )
+            : ~ i k 0
+            ~ < k count {
+                : ?String name_opt ( vec_get [String] files k )
+                ?? name_opt {
+                    T name → {
+                        : String path ( path_join home ( string_data name ) )
+                        : !( Vec u ) IoErr bytes_r ( read_file_bytes ( string_data path ) )
+                        ( string_free path )
+                        ?? bytes_r {
+                            F _ → {
+                                ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
+                                ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                ^ @ !LogScanResult NurlDbErr { F ( __db_io ) }
+                            }
+                            T bytes → {
+                                : !LogScanResult NurlDbErr one_r ( __scan_bytes bytes )
+                                ( vec_free [u] bytes )
+                                ?? one_r {
+                                    F e → {
+                                        ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
+                                        ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                        ^ @ !LogScanResult NurlDbErr { F e }
+                                    }
+                                    T one → {
+                                        ? == . one partial_tail 1 {
+                                            ? < k - count 1 {
+                                                ( log_scan_result_free one )
+                                                ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
+                                                ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                                ^ @ !LogScanResult NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+                                            } {
+                                                = partial_tail 1
+                                            }
+                                        } {}
+                                        ? == k - count 1 { = valid_offset . one valid_offset } {}
+                                        ? > . one max_lsn max_lsn { = max_lsn . one max_lsn } {}
+                                        : i nr ( vec_len [NdbRecord] . one records )
+                                        : ~ i j 0
+                                        ~ < j nr {
+                                            : ?NdbRecord ro ( vec_get [NdbRecord] . one records j )
+                                            ?? ro {
+                                                T rec → ( vec_push [NdbRecord] all rec )
+                                                F _ → {}
+                                            }
+                                            = j + j 1
+                                        }
+                                        ( vec_free [NdbRecord] . one records )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    F _ → {}
+                }
+                = k + k 1
+            }
+            ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
+            ^ @ !LogScanResult NurlDbErr { T @ LogScanResult { all max_lsn count partial_tail valid_offset } }
+        }
+    }
+}
+
+@ log_scan_result_free LogScanResult r → v {
+    ( vec_free_with [NdbRecord] . r records \ NdbRecord rec → v { ( ndb_record_free rec ) } )
+}
+
+@ log_open EnvConfig cfg → !LogManager NurlDbErr {
+    ? ! ( file_exists ( string_data . cfg home ) ) {
+        : !v IoErr cr ( dir_create ( string_data . cfg home ) )
+        ?? cr {
+            T _ → {}
+            F _ → ^ @ !LogManager NurlDbErr { F ( __db_io ) }
+        }
+    } {}
+    : !LogScanResult NurlDbErr scan_r ( log_scan_home ( string_data . cfg home ) )
+    ?? scan_r {
+        F e → ^ @ !LogManager NurlDbErr { F e }
+        T scan → {
+            : ~ i file_id 0
+            ? > . scan file_count 0 { = file_id - . scan file_count 1 } {}
+            : i offset . scan valid_offset
+            : !DurableFile NurlDbErr file_r ( __open_file ( string_data . cfg home ) file_id )
+            ?? file_r {
+                F e → {
+                    ( log_scan_result_free scan )
+                    ^ @ !LogManager NurlDbErr { F e }
+                }
+                T file → {
+                    ? == . scan partial_tail 1 {
+                        : !v IoErr trunc_r ( durable_file_truncate file offset )
+                        ?? trunc_r {
+                            T _ → {}
+                            F _ → {
+                                ( durable_file_close file )
+                                ( log_scan_result_free scan )
+                                ^ @ !LogManager NurlDbErr { F ( __db_io ) }
+                            }
+                        }
+                    } {}
+                    : *LogState st # *LogState ( nurl_alloc Z LogState )
+                    = . st home ( string_from ( string_data . cfg home ) )
+                    = . st current_file file_id
+                    = . st current_offset offset
+                    = . st next_lsn + . scan max_lsn 1
+                    = . st log_file_max . cfg log_file_max
+                    = . st durability . cfg durability
+                    = . st file file
+                    ( log_scan_result_free scan )
+                    ^ @ !LogManager NurlDbErr { T @ LogManager { # s st } }
+                }
+            }
+        }
+    }
+}
+
+@ log_close LogManager lm → !v NurlDbErr {
+    : *LogState st # *LogState . lm ctl
+    : !v IoErr sync_r ( durable_file_sync . st file )
+    ?? sync_r { T _ → {} F _ → {} }
+    : !v IoErr close_r ( durable_file_close . st file )
+    ?? close_r {
+        T _ → {
+            ( string_free . st home )
+            ( nurl_free . lm ctl )
+            ^ @ !v NurlDbErr { T 0 }
+        }
+        F _ → ^ @ !v NurlDbErr { F ( __db_io ) }
+    }
+}
+
+@ __log_rotate_if_needed LogManager lm i record_len → !v NurlDbErr {
+    : *LogState st # *LogState . lm ctl
+    ? & > . st current_offset 0 > + . st current_offset record_len . st log_file_max {
+        : !v IoErr sync_r ( durable_file_sync . st file )
+        ?? sync_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
+        : !v IoErr close_r ( durable_file_close . st file )
+        ?? close_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
+        = . st current_file + . st current_file 1
+        = . st current_offset 0
+        : !DurableFile NurlDbErr new_file_r ( __open_file ( string_data . st home ) . st current_file )
+        ?? new_file_r {
+            T nf → = . st file nf
+            F e → ^ @ !v NurlDbErr { F e }
+        }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ log_append_record LogManager lm i kind i txn_id i db_id ( Vec u ) payload → !i NurlDbErr {
+    : *LogState st # *LogState . lm ctl
+    : i lsn . st next_lsn
+    : NdbRecord rec @ NdbRecord { kind lsn txn_id db_id payload }
+    : ( Vec u ) encoded ( format_encode_record rec )
+    : i record_len ( vec_len [u] encoded )
+    : !v NurlDbErr rot ( __log_rotate_if_needed lm record_len )
+    ?? rot {
+        F e → {
+            ( vec_free [u] encoded )
+            ^ @ !i NurlDbErr { F e }
+        }
+        T _ → {}
+    }
+    : !i IoErr off_r ( durable_file_append . st file encoded )
+    ( vec_free [u] encoded )
+    ?? off_r {
+        F _ → ^ @ !i NurlDbErr { F ( __db_io ) }
+        T _ → {
+            = . st current_offset + . st current_offset record_len
+            = . st next_lsn + . st next_lsn 1
+            ?? . st durability {
+                Sync → {
+                    : !v IoErr sy ( durable_file_sync . st file )
+                    ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F ( __db_io ) } }
+                }
+                _ → {}
+            }
+            ^ @ !i NurlDbErr { T lsn }
+        }
+    }
+}
+
+@ log_next_lsn LogManager lm → i {
+    : *LogState st # *LogState . lm ctl
+    ^ . st next_lsn
+}
+
+@ log_current_file LogManager lm → i {
+    : *LogState st # *LogState . lm ctl
+    ^ . st current_file
+}
