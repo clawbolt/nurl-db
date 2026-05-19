@@ -1,0 +1,27 @@
+// nurl-db/src/errors.nu — package-owned errors.
+//
+// These errors intentionally describe nurl-db's clean-room format and
+// storage behavior rather than mirroring Berkeley DB Java Edition
+// exception classes.
+
+: | NurlDbErr {
+    DbIo
+    DbBadMagic
+    DbUnsupportedVersion
+    DbLengthMismatch
+    DbChecksumMismatch
+    DbBadRecordType
+    DbBadFormat
+}
+
+@ ndb_err_msg NurlDbErr e → s {
+    ^ ?? e {
+        DbIo → `i/o error`
+        DbBadMagic → `bad magic`
+        DbUnsupportedVersion → `unsupported version`
+        DbLengthMismatch → `length mismatch`
+        DbChecksumMismatch → `checksum mismatch`
+        DbBadRecordType → `bad record type`
+        DbBadFormat → `bad format`
+    }
+}

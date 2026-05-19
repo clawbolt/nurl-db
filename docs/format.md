@@ -1,0 +1,27 @@
+# nurl-db Format
+
+This is a package-owned experimental format. It is not Berkeley DB or Berkeley DB Java Edition compatible.
+
+Version 1 log records use a 40-byte header:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | magic bytes `NDB1` |
+| 4 | 2 | format version, u16 big-endian |
+| 6 | 2 | record type, u16 big-endian |
+| 8 | 8 | LSN, u64 big-endian |
+| 16 | 8 | transaction id, u64 big-endian |
+| 24 | 8 | database id, u64 big-endian |
+| 32 | 4 | payload length, u32 big-endian |
+| 36 | 4 | checksum, u32 big-endian |
+| 40 | N | payload bytes |
+
+Record types currently reserved:
+
+- `1`: put
+- `2`: delete
+- `3`: checkpoint
+- `4`: commit
+- `5`: abort
+
+The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.

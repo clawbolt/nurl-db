@@ -1,0 +1,11 @@
+[package]
+name = "nurl-db"
+version = "0.1.0"
+description = "Clean-room JE-style embedded key/value store experiments in NURL"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+# Tests currently create a temporary import root with symlinks:
+#   stdlib  -> ../nurl-repo/stdlib
+#   nurl-db -> ../nurl-db
+# This preserves clean package imports while NURL import resolution is cwd-based.
