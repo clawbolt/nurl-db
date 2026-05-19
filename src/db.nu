@@ -9,3 +9,4 @@ $ `nurl-db/src/cleaner.nu`
 $ `nurl-db/src/env.nu`
 $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/cursor.nu`
+$ `nurl-db/src/bind.nu`

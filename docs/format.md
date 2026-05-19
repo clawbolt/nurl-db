@@ -36,3 +36,5 @@ Payload v1 shapes:
 - transaction begin/commit/abort: empty payload; the transaction id lives in the record header
 
 The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.
+
+Bindings are not separate record types. `src/bind.nu` maps strings and integers into the raw key/value byte buffers used by put/delete records. Integer bindings currently use 8-byte big-endian values and only promise cursor ordering for non-negative integers encoded through that helper.

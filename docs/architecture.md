@@ -21,6 +21,7 @@ The current storage layer adds:
 - `src/cursor.nu`: ordered cursor movement over the visible database tree
 - `src/recovery.nu`: recovery inspection helpers for log/checkpoint state
 - `src/cleaner.nu`: explicit checkpoint-based log utilization and safe file retirement
+- `src/bind.nu`: convenience string and integer bindings layered over raw byte buffers
 
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous.
 
@@ -31,3 +32,7 @@ Transactions use deterministic no-wait record locks keyed by database id and byt
 Checkpoints are durable snapshot records. A checkpoint captures the current catalog, visible tree contents, and next id counters; environment open restores the newest checkpoint snapshot first, then replays only later records. Checkpoint creation is rejected while write locks exist so no transaction can commit after the checkpoint with pre-checkpoint write records that would otherwise be skipped. Checkpoint writes force a log sync even when normal write durability is `NoSync`, because checkpoints are recovery and cleaner safety boundaries.
 
 Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint` deletes only files with ids lower than the checkpoint file. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same conservative rule.
+
+The public API is byte-first. `database_get`, `cursor_key`, and `cursor_value` return owned `Vec[u]` copies that callers must free. `database_get_str` and `transaction_get_str` return owned `String` values. Environment handles are closed with `env_close`; database, transaction, and cursor handles are freed with `database_free`, `transaction_free`, and `cursor_free`.
+
+Bindings are intentionally shallow. String helpers encode NUL-terminated NURL strings as bytes and decode stored bytes back into owned strings. Integer helpers encode NURL `i` values as 8-byte big-endian buffers; this preserves cursor ordering for non-negative integers encoded by the helper, but negative ordering is not a supported guarantee yet. Raw `Vec[u]` APIs remain the source of truth.

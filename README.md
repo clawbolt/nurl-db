@@ -1,0 +1,105 @@
+# nurl-db
+
+`nurl-db` is an experimental, clean-room, Berkeley DB Java Edition-inspired embedded key/value store written in NURL.
+
+It is not Oracle Berkeley DB, not file-format compatible with Berkeley DB Java Edition, and not a production database. The current goal is to provide a small NURL-native storage engine for studying environment handles, named databases, ordered keys, transactions, checkpoints, recovery, and log cleaning.
+
+## Status
+
+Implemented:
+
+- Embedded `Environment` and named `Database` handles
+- Raw binary `Vec[u]` keys and values
+- Append-only `.ndb` log files with magic/version/checksum validation
+- Catalog replay and committed-data recovery
+- Ordered in-memory byte-key index and cursors
+- Transaction begin/put/delete/get/commit/abort with deterministic no-wait record locks
+- Durable checkpoint snapshot records
+- Conservative explicit log cleaning via `env_clean`
+- String and integer binding helpers in `src/bind.nu`
+
+Intentionally omitted for now:
+
+- Berkeley DB Java Edition API or file-format compatibility
+- Multi-process environment locking
+- Background cleaner/checkpointer daemons
+- Secondary indexes, duplicate databases, query language, object persistence annotations
+- Replication, elections, network restore, HA, JTA, JCA, JMX
+- A real page-cache-backed B+tree; the current tree is an API-stable sorted in-memory index
+
+## Layout
+
+- `src/db.nu`: public umbrella import
+- `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
+- `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
+- `src/tree.nu`: sorted byte-key index
+- `src/cursor.nu`: ordered cursor API
+- `src/recovery.nu`: recovery inspection helpers
+- `src/cleaner.nu`: conservative log utilization and file retirement
+- `src/bind.nu`: string and integer convenience bindings
+- `tests/`: package-local deterministic tests
+- `examples/`: small runnable NURL programs
+
+## Usage
+
+Import the umbrella module:
+
+```nu
+$ `nurl-db/src/db.nu`
+```
+
+Open an environment and database:
+
+```nu
+: EnvConfig cfg ( env_config_default `example.ndb.env` )
+: !Environment NurlDbErr opened ( env_open cfg )
+```
+
+The raw storage API uses owned `Vec[u]` buffers:
+
+```nu
+: ( Vec u ) key ( bytes_from_str `hello` )
+: ( Vec u ) value ( bytes_from_str `world` )
+: !v NurlDbErr put_r ( database_put db key value )
+```
+
+The binding helpers allocate and free those buffers for common scalar cases:
+
+```nu
+: !v NurlDbErr put_r ( database_put_str db `hello` `world` )
+: ?String got ( database_get_str db `hello` )
+: !v NurlDbErr pi ( database_put_int db 2 200 )
+: ?i iv ( database_get_int db 2 )
+```
+
+String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`.
+
+Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
+
+## Running
+
+Build NURL first from the adjacent `nurl-repo/` checkout, then run package tests:
+
+```sh
+cd nurl-db
+tests/run_tests.sh
+```
+
+The test runner creates a temporary import root containing symlinks for `stdlib` and `nurl-db`, because current NURL imports are resolved from compiler cwd.
+
+Examples can be compiled with the same import-root convention used by `tests/run_tests.sh`:
+
+- `examples/basic.nu`
+- `examples/scan.nu`
+- `examples/recovery.nu`
+- `examples/transaction.nu`
+
+## Maintenance Operations
+
+`env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
+
+`env_clean env` writes a fresh checkpoint, syncs it, then deletes only log files whose file id is lower than the checkpoint file. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
+
+## File Format
+
+The on-disk format is package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 record layout.

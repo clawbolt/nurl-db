@@ -13,9 +13,21 @@ $ `nurl-db/src/db.nu`
             : !Database NurlDbErr db_r ( env_open_database env `main` )
             ?? db_r {
                 T db → {
-                    ( nurl_print `opened database id ` )
-                    ( nurl_print ( nurl_str_int ( database_id db ) ) )
-                    ( nurl_print `\n` )
+                    : !v NurlDbErr put_r ( database_put_str db `hello` `world` )
+                    ?? put_r { T _ → {} F _ → {} }
+                    : ?String got ( database_get_str db `hello` )
+                    ?? got {
+                        T value → {
+                            ( nurl_print `hello=` )
+                            ( nurl_print ( string_data value ) )
+                            ( nurl_print `\n` )
+                            ( string_free value )
+                        }
+                        F empty → {
+                            ( string_free empty )
+                            ( nurl_print `hello=none\n` )
+                        }
+                    }
                     ( database_free db )
                 }
                 F e → {
