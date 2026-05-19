@@ -37,6 +37,7 @@ $ `nurl-db/src/errors.nu`
 @ ndb_record_abort → i { ^ 5 }
 @ ndb_record_db_create → i { ^ 6 }
 @ ndb_record_db_delete → i { ^ 7 }
+@ ndb_record_txn_begin → i { ^ 8 }
 
 @ ndb_record_type_name i kind → s {
     ? == kind ( ndb_record_put ) { ^ `put` } {}
@@ -46,6 +47,7 @@ $ `nurl-db/src/errors.nu`
     ? == kind ( ndb_record_abort ) { ^ `abort` } {}
     ? == kind ( ndb_record_db_create ) { ^ `db-create` } {}
     ? == kind ( ndb_record_db_delete ) { ^ `db-delete` } {}
+    ? == kind ( ndb_record_txn_begin ) { ^ `txn-begin` } {}
     ^ `unknown`
 }
 
@@ -57,6 +59,7 @@ $ `nurl-db/src/errors.nu`
     ? == kind ( ndb_record_abort ) { ^ T } {}
     ? == kind ( ndb_record_db_create ) { ^ T } {}
     ? == kind ( ndb_record_db_delete ) { ^ T } {}
+    ? == kind ( ndb_record_txn_begin ) { ^ T } {}
     ^ F
 }
 

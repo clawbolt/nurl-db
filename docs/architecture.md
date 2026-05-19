@@ -23,3 +23,5 @@ The current storage layer adds:
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error.
 
 Database `put`, `get`, and `delete` are currently autocommit operations. Writes append package-owned put/delete records to the log, then update the in-memory tree. Reopening an environment replays catalog and data records to rebuild visible state. The tree module is intentionally a small sorted-index slice first; replacing its internals with a real high-fanout B+tree should not change the public database or cursor API.
+
+Transactions use deterministic no-wait record locks keyed by database id and byte key. Transactional put/delete records are written with a nonzero transaction id, remain private in the transaction write set, and become globally visible only after the commit record is appended. Abort and uncommitted records are ignored during replay. Autocommit database operations are layered over begin/write/commit.

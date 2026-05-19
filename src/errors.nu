@@ -12,6 +12,8 @@
     DbChecksumMismatch
     DbBadRecordType
     DbBadFormat
+    DbLockConflict
+    DbTxnClosed
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -23,5 +25,7 @@
         DbChecksumMismatch → `checksum mismatch`
         DbBadRecordType → `bad record type`
         DbBadFormat → `bad format`
+        DbLockConflict → `lock conflict`
+        DbTxnClosed → `transaction closed`
     }
 }

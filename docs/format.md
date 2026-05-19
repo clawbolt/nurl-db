@@ -25,12 +25,13 @@ Record types currently reserved:
 - `5`: abort
 - `6`: database create
 - `7`: database delete
+- `8`: transaction begin
 
 Payload v1 shapes:
 
 - put: `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - delete: `u32 key_len`, key bytes
 - database create: `u64 database_id`, `u32 name_len`, UTF-8 name bytes
-- commit/abort: empty payload for the current non-transactional scaffold
+- transaction begin/commit/abort: empty payload; the transaction id lives in the record header
 
 The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.

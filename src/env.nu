@@ -7,6 +7,8 @@ $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/tree.nu`
+$ `nurl-db/src/lock.nu`
+$ `nurl-db/src/txn.nu`
 
 : DbEntry {
     i id
@@ -18,12 +20,19 @@ $ `nurl-db/src/tree.nu`
     Tree tree
 }
 
+: ReplayTxn {
+    i txn_id
+    ( Vec TxnWrite ) writes
+}
+
 : EnvState {
     EnvConfig config
     LogManager log
     ( Vec DbEntry ) catalog
     ( Vec DbStore ) stores
+    LockTable locks
     i next_db_id
+    i next_txn_id
 }
 
 : Environment { s ctl }
@@ -42,6 +51,10 @@ $ `nurl-db/src/tree.nu`
 
 @ __db_store_free DbStore s → v {
     ( tree_free . s tree )
+}
+
+@ __replay_txn_free ReplayTxn tx → v {
+    ( txn_writes_clear . tx writes )
 }
 
 @ __catalog_find ( Vec DbEntry ) catalog s name → ?DbEntry {
@@ -101,17 +114,103 @@ $ `nurl-db/src/tree.nu`
     }
 }
 
+@ __apply_put *EnvState st i db_id ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    : ?Tree tree_opt ( __store_find . st stores db_id )
+    ?? tree_opt {
+        T tree → {
+            ( tree_put tree key value )
+            ^ @ !v NurlDbErr { T 0 }
+        }
+        F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
+
+@ __apply_delete *EnvState st i db_id ( Vec u ) key → !b NurlDbErr {
+    : ?Tree tree_opt ( __store_find . st stores db_id )
+    ?? tree_opt {
+        T tree → ^ @ !b NurlDbErr { T ( tree_delete tree key ) }
+        F _ → ^ @ !b NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
+
+@ __replay_find ( Vec ReplayTxn ) txns i txn_id → ?i {
+    : i n ( vec_len [ReplayTxn] txns )
+    : ~ i k 0
+    ~ < k n {
+        : ?ReplayTxn got ( vec_get [ReplayTxn] txns k )
+        ?? got {
+            T tx → {
+                ? == . tx txn_id txn_id { ^ @ ?i { T k } } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ ?i { F 0 }
+}
+
+@ __replay_ensure ( Vec ReplayTxn ) txns i txn_id → ( Vec TxnWrite ) {
+    : ?i idx_opt ( __replay_find txns txn_id )
+    ?? idx_opt {
+        T idx → {
+            : ?ReplayTxn got ( vec_get [ReplayTxn] txns idx )
+            ?? got {
+                T tx → ^ . tx writes
+                F _ → {}
+            }
+        }
+        F _ → {}
+    }
+    : ( Vec TxnWrite ) writes ( vec_new [TxnWrite] )
+    ( vec_push [ReplayTxn] txns @ ReplayTxn { txn_id writes } )
+    ^ writes
+}
+
+@ __replay_remove ( Vec ReplayTxn ) txns i txn_id → ?ReplayTxn {
+    : ?i idx_opt ( __replay_find txns txn_id )
+    ?? idx_opt {
+        T idx → ^ ( vec_remove [ReplayTxn] txns idx )
+        F _ → {}
+    }
+    ^ @ ?ReplayTxn { F @ ReplayTxn { 0 ( vec_new [TxnWrite] ) } }
+}
+
+@ __apply_writes *EnvState st ( Vec TxnWrite ) writes → !v NurlDbErr {
+    : i n ( vec_len [TxnWrite] writes )
+    : ~ i k 0
+    ~ < k n {
+        : ?TxnWrite got ( vec_get [TxnWrite] writes k )
+        ?? got {
+            T w → {
+                ? == . w kind ( txn_write_put_kind ) {
+                    : !v NurlDbErr pr ( __apply_put st . w db_id . w key . w value )
+                    ?? pr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+                } {}
+                ? == . w kind ( txn_write_delete_kind ) {
+                    : !b NurlDbErr dr ( __apply_delete st . w db_id . w key )
+                    ?? dr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ __catalog_replay *EnvState st → !v NurlDbErr {
     : !LogScanResult NurlDbErr scan_r ( log_scan_home ( string_data . . st config home ) )
     ?? scan_r {
         F e → ^ @ !v NurlDbErr { F e }
         T scan → {
+            : ( Vec ReplayTxn ) pending ( vec_new [ReplayTxn] )
             : i n ( vec_len [NdbRecord] . scan records )
             : ~ i k 0
             ~ < k n {
                 : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
                 ?? got {
                     T rec → {
+                        ? >= . rec txn_id . st next_txn_id { = . st next_txn_id + . rec txn_id 1 } {}
                         ? == . rec kind ( ndb_record_db_create ) {
                             : ?i id_opt ( format_payload_db_create_id . rec payload )
                             : ?String name_opt ( format_payload_db_create_name . rec payload )
@@ -134,66 +233,123 @@ $ `nurl-db/src/tree.nu`
                                 ? >= db_id . st next_db_id { = . st next_db_id + db_id 1 } {}
                             } {
                                 ( string_free db_name )
+                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                ( log_scan_result_free scan )
                                 ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
                             }
                             ( string_free db_name )
                         } {}
+                        ? & == . rec kind ( ndb_record_txn_begin ) > . rec txn_id 0 {
+                            : ( Vec TxnWrite ) _ ( __replay_ensure pending . rec txn_id )
+                        } {}
                         ? == . rec kind ( ndb_record_put ) {
-                            : ?Tree tree_opt ( __store_find . st stores . rec db_id )
-                            ?? tree_opt {
-                                T tree → {
-                                    : ?( Vec u ) key_opt ( format_payload_put_key . rec payload )
-                                    : ?( Vec u ) value_opt ( format_payload_put_value . rec payload )
-                                    : ~ b ok F
-                                    ?? key_opt {
-                                        T key → {
-                                            ?? value_opt {
-                                                T value → {
-                                                    ( tree_put tree key value )
-                                                    ( vec_free [u] value )
-                                                    = ok T
+                            : ?( Vec u ) key_opt ( format_payload_put_key . rec payload )
+                            : ?( Vec u ) value_opt ( format_payload_put_value . rec payload )
+                            : ~ b ok F
+                            ?? key_opt {
+                                T key → {
+                                    ?? value_opt {
+                                        T value → {
+                                            ? == . rec txn_id 0 {
+                                                : !v NurlDbErr pr ( __apply_put st . rec db_id key value )
+                                                ?? pr {
+                                                    F e → {
+                                                        ( vec_free [u] key )
+                                                        ( vec_free [u] value )
+                                                        ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                                        ( log_scan_result_free scan )
+                                                        ^ @ !v NurlDbErr { F e }
+                                                    }
+                                                    T _ → {}
                                                 }
-                                                F empty_v → ( vec_free [u] empty_v )
+                                            } {
+                                                : ( Vec TxnWrite ) writes ( __replay_ensure pending . rec txn_id )
+                                                ( txn_write_upsert_put writes . rec db_id key value )
                                             }
-                                            ( vec_free [u] key )
+                                            ( vec_free [u] value )
+                                            = ok T
                                         }
-                                        F empty_k → {
-                                            ( vec_free [u] empty_k )
-                                            ?? value_opt {
-                                                T value → ( vec_free [u] value )
-                                                F empty_v → ( vec_free [u] empty_v )
-                                            }
-                                        }
+                                        F empty_v → ( vec_free [u] empty_v )
                                     }
-                                    ? ! ok { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
+                                    ( vec_free [u] key )
                                 }
-                                F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                F empty_k → {
+                                    ( vec_free [u] empty_k )
+                                    ?? value_opt {
+                                        T value → ( vec_free [u] value )
+                                        F empty_v → ( vec_free [u] empty_v )
+                                    }
+                                }
                             }
+                            ? ! ok {
+                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                ( log_scan_result_free scan )
+                                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                            } {}
                         } {}
                         ? == . rec kind ( ndb_record_delete ) {
-                            : ?Tree tree_opt ( __store_find . st stores . rec db_id )
-                            ?? tree_opt {
-                                T tree → {
-                                    : ?( Vec u ) key_opt ( format_payload_delete_key . rec payload )
-                                    ?? key_opt {
-                                        T key → {
-                                            : b _ ( tree_delete tree key )
-                                            ( vec_free [u] key )
+                            : ?( Vec u ) key_opt ( format_payload_delete_key . rec payload )
+                            ?? key_opt {
+                                T key → {
+                                    ? == . rec txn_id 0 {
+                                        : !b NurlDbErr dr ( __apply_delete st . rec db_id key )
+                                        ?? dr {
+                                            F e → {
+                                                ( vec_free [u] key )
+                                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                                ( log_scan_result_free scan )
+                                                ^ @ !v NurlDbErr { F e }
+                                            }
+                                            T _ → {}
                                         }
-                                        F empty_k → {
-                                            ( vec_free [u] empty_k )
-                                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
-                                        }
+                                    } {
+                                        : ( Vec TxnWrite ) writes ( __replay_ensure pending . rec txn_id )
+                                        ( txn_write_upsert_delete writes . rec db_id key )
                                     }
+                                    ( vec_free [u] key )
                                 }
-                                F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                F empty_k → {
+                                    ( vec_free [u] empty_k )
+                                    ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                    ( log_scan_result_free scan )
+                                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                }
                             }
+                        } {}
+                        ? & == . rec kind ( ndb_record_commit ) > . rec txn_id 0 {
+                            : ?ReplayTxn tx_opt ( __replay_remove pending . rec txn_id )
+                            ?? tx_opt {
+                                T tx → {
+                                    : !v NurlDbErr ar ( __apply_writes st . tx writes )
+                                    ?? ar {
+                                        F e → {
+                                            ( __replay_txn_free tx )
+                                            ( vec_free_with [ReplayTxn] pending \ ReplayTxn rt → v { ( __replay_txn_free rt ) } )
+                                            ( log_scan_result_free scan )
+                                            ^ @ !v NurlDbErr { F e }
+                                        }
+                                        T _ → {}
+                                    }
+                                    ( __replay_txn_free tx )
+                                }
+                                F empty → ( __replay_txn_free empty )
+                            }
+                            ? >= . rec txn_id . st next_txn_id { = . st next_txn_id + . rec txn_id 1 } {}
+                        } {}
+                        ? & == . rec kind ( ndb_record_abort ) > . rec txn_id 0 {
+                            : ?ReplayTxn tx_opt ( __replay_remove pending . rec txn_id )
+                            ?? tx_opt {
+                                T tx → ( __replay_txn_free tx )
+                                F empty → ( __replay_txn_free empty )
+                            }
+                            ? >= . rec txn_id . st next_txn_id { = . st next_txn_id + . rec txn_id 1 } {}
                         } {}
                     }
                     F _ → {}
                 }
                 = k + k 1
             }
+            ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
             ( log_scan_result_free scan )
             ^ @ !v NurlDbErr { T 0 }
         }
@@ -221,7 +377,9 @@ $ `nurl-db/src/tree.nu`
             = . st log log
             = . st catalog ( vec_new [DbEntry] )
             = . st stores ( vec_new [DbStore] )
+            = . st locks ( lock_table_new )
             = . st next_db_id 1
+            = . st next_txn_id 1
             : !v NurlDbErr replay_r ( __catalog_replay st )
             ?? replay_r {
                 T _ → ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
@@ -230,6 +388,7 @@ $ `nurl-db/src/tree.nu`
                     ( env_config_free . st config )
                     ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
                     ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
+                    ( lock_table_free . st locks )
                     ( nurl_free # s st )
                     ^ @ !Environment NurlDbErr { F e }
                 }
@@ -247,6 +406,7 @@ $ `nurl-db/src/tree.nu`
             ( env_config_free . st config )
             ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
             ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
+            ( lock_table_free . st locks )
             ( nurl_free . env ctl )
             ^ @ !v NurlDbErr { T 0 }
         }
@@ -294,22 +454,172 @@ $ `nurl-db/src/tree.nu`
     ^ ( __store_find . env stores . dbs id )
 }
 
-@ database_put Database db ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+@ transaction_begin Environment env → !Transaction NurlDbErr {
+    : *EnvState st # *EnvState . env ctl
+    : i txn_id . st next_txn_id
+    : ( Vec u ) empty ( format_payload_empty )
+    : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_txn_begin ) txn_id 0 empty )
+    ( vec_free [u] empty )
+    ?? append_r {
+        F e → ^ @ !Transaction NurlDbErr { F e }
+        T _ → {
+            = . st next_txn_id + . st next_txn_id 1
+            : *TransactionState tx # *TransactionState ( nurl_alloc Z TransactionState )
+            = . tx env . env ctl
+            = . tx id txn_id
+            = . tx active T
+            = . tx writes ( vec_new [TxnWrite] )
+            ^ @ !Transaction NurlDbErr { T @ Transaction { # s tx } }
+        }
+    }
+}
+
+@ __txn_state Transaction tx → *TransactionState {
+    ^ # *TransactionState . tx ctl
+}
+
+@ transaction_put Transaction tx Database db ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    : *TransactionState txs ( __txn_state tx )
+    ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
     : *DatabaseState dbs # *DatabaseState . db ctl
-    : *EnvState env # *EnvState . dbs env
-    : ( Vec u ) payload ( format_payload_put key value )
-    : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_put ) 0 . dbs id payload )
-    ( vec_free [u] payload )
+    ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
+    : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
+    ?? lock_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → {
+            : ( Vec u ) payload ( format_payload_put key value )
+            : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_put ) . txs id . dbs id payload )
+            ( vec_free [u] payload )
+            ?? append_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T _ → {
+                    ( txn_write_upsert_put . txs writes . dbs id key value )
+                    ^ @ !v NurlDbErr { T 0 }
+                }
+            }
+        }
+    }
+}
+
+@ transaction_delete Transaction tx Database db ( Vec u ) key → !v NurlDbErr {
+    : *TransactionState txs ( __txn_state tx )
+    ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
+    : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
+    ?? lock_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → {
+            : ( Vec u ) payload ( format_payload_delete key )
+            : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_delete ) . txs id . dbs id payload )
+            ( vec_free [u] payload )
+            ?? append_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T _ → {
+                    ( txn_write_upsert_delete . txs writes . dbs id key )
+                    ^ @ !v NurlDbErr { T 0 }
+                }
+            }
+        }
+    }
+}
+
+@ transaction_get Transaction tx Database db ( Vec u ) key → ?( Vec u ) {
+    : *TransactionState txs ( __txn_state tx )
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    ? | ! . txs active != . txs env . dbs env {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    : ?i idx_opt ( txn_write_find . txs writes . dbs id key )
+    ?? idx_opt {
+        T idx → {
+            : ?TxnWrite got ( vec_get [TxnWrite] . txs writes idx )
+            ?? got {
+                T w → {
+                    ? == . w kind ( txn_write_put_kind ) {
+                        ^ @ ?( Vec u ) { T ( bytes_clone . w value ) }
+                    } {}
+                    ? == . w kind ( txn_write_delete_kind ) {
+                        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                    } {}
+                }
+                F _ → {}
+            }
+        }
+        F _ → {}
+    }
+    ^ ( database_get db key )
+}
+
+@ transaction_commit Transaction tx → !v NurlDbErr {
+    : *TransactionState txs ( __txn_state tx )
+    ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
+    : *EnvState env # *EnvState . txs env
+    : ( Vec u ) empty ( format_payload_empty )
+    : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_commit ) . txs id 0 empty )
+    ( vec_free [u] empty )
     ?? append_r {
         F e → ^ @ !v NurlDbErr { F e }
         T _ → {
-            : ?Tree tree_opt ( __store_find . env stores . dbs id )
-            ?? tree_opt {
-                T tree → {
-                    ( tree_put tree key value )
-                    ^ @ !v NurlDbErr { T 0 }
+            : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
+            ( lock_release_txn . env locks . txs id )
+            ( txn_writes_reset . txs writes )
+            = . txs active F
+            ?? apply_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T _ → ^ @ !v NurlDbErr { T 0 }
+            }
+        }
+    }
+}
+
+@ transaction_abort Transaction tx → !v NurlDbErr {
+    : *TransactionState txs ( __txn_state tx )
+    ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
+    : *EnvState env # *EnvState . txs env
+    : ( Vec u ) empty ( format_payload_empty )
+    : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_abort ) . txs id 0 empty )
+    ( vec_free [u] empty )
+    ( lock_release_txn . env locks . txs id )
+    ( txn_writes_reset . txs writes )
+    = . txs active F
+    ?? append_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → ^ @ !v NurlDbErr { T 0 }
+    }
+}
+
+@ transaction_free Transaction tx → v {
+    : *TransactionState txs ( __txn_state tx )
+    ? . txs active {
+        : *EnvState env # *EnvState . txs env
+        ( lock_release_txn . env locks . txs id )
+    } {}
+    ( txn_writes_clear . txs writes )
+    ( nurl_free . tx ctl )
+}
+
+@ database_put Database db ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    : !Transaction NurlDbErr begin_r ( transaction_begin @ Environment { . dbs env } )
+    ?? begin_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T tx → {
+            : !v NurlDbErr put_r ( transaction_put tx db key value )
+            ?? put_r {
+                F e → {
+                    : !v NurlDbErr ar ( transaction_abort tx )
+                    ?? ar { T _ → {} F _ → {} }
+                    ( transaction_free tx )
+                    ^ @ !v NurlDbErr { F e }
                 }
-                F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                T _ → {
+                    : !v NurlDbErr cr ( transaction_commit tx )
+                    ( transaction_free tx )
+                    ^ cr
+                }
             }
         }
     }
@@ -326,17 +636,29 @@ $ `nurl-db/src/tree.nu`
 
 @ database_delete Database db ( Vec u ) key → !b NurlDbErr {
     : *DatabaseState dbs # *DatabaseState . db ctl
-    : *EnvState env # *EnvState . dbs env
-    : ( Vec u ) payload ( format_payload_delete key )
-    : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_delete ) 0 . dbs id payload )
-    ( vec_free [u] payload )
-    ?? append_r {
+    : !Transaction NurlDbErr begin_r ( transaction_begin @ Environment { . dbs env } )
+    ?? begin_r {
         F e → ^ @ !b NurlDbErr { F e }
-        T _ → {
-            : ?Tree tree_opt ( __store_find . env stores . dbs id )
-            ?? tree_opt {
-                T tree → ^ @ !b NurlDbErr { T ( tree_delete tree key ) }
-                F _ → ^ @ !b NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        T tx → {
+            : ?( Vec u ) before ( database_get db key )
+            : ~ b existed F
+            ?? before { T value → { = existed T ( vec_free [u] value ) } F empty → ( vec_free [u] empty ) }
+            : !v NurlDbErr del_r ( transaction_delete tx db key )
+            ?? del_r {
+                F e → {
+                    : !v NurlDbErr ar ( transaction_abort tx )
+                    ?? ar { T _ → {} F _ → {} }
+                    ( transaction_free tx )
+                    ^ @ !b NurlDbErr { F e }
+                }
+                T _ → {
+                    : !v NurlDbErr cr ( transaction_commit tx )
+                    ( transaction_free tx )
+                    ?? cr {
+                        F e → ^ @ !b NurlDbErr { F e }
+                        T _ → ^ @ !b NurlDbErr { T existed }
+                    }
+                }
             }
         }
     }
