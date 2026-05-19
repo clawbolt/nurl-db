@@ -140,6 +140,63 @@ $ `nurl-db/src/errors.nu`
     ^ out
 }
 
+@ format_payload_put_key ( Vec u ) payload → ?( Vec u ) {
+    : ?u32 kn_opt ( bytes_read_u32_be payload 0 )
+    : ~ i kn 0
+    ?? kn_opt {
+        T x → = kn # i x
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    }
+    ? < ( vec_len [u] payload ) + 8 kn {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    : ?u32 vn_opt ( bytes_read_u32_be payload + 4 kn )
+    : ~ i vn 0
+    ?? vn_opt {
+        T x → = vn # i x
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    }
+    ? != ( vec_len [u] payload ) + + 8 kn vn {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    ^ @ ?( Vec u ) { T ( bytes_slice payload 4 + 4 kn ) }
+}
+
+@ format_payload_put_value ( Vec u ) payload → ?( Vec u ) {
+    : ?u32 kn_opt ( bytes_read_u32_be payload 0 )
+    : ~ i kn 0
+    ?? kn_opt {
+        T x → = kn # i x
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    }
+    ? < ( vec_len [u] payload ) + 8 kn {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    : ?u32 vn_opt ( bytes_read_u32_be payload + 4 kn )
+    : ~ i vn 0
+    ?? vn_opt {
+        T x → = vn # i x
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    }
+    ? != ( vec_len [u] payload ) + + 8 kn vn {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    ^ @ ?( Vec u ) { T ( bytes_slice payload + 8 kn + + 8 kn vn ) }
+}
+
+@ format_payload_delete_key ( Vec u ) payload → ?( Vec u ) {
+    : ?u32 kn_opt ( bytes_read_u32_be payload 0 )
+    : ~ i kn 0
+    ?? kn_opt {
+        T x → = kn # i x
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    }
+    ? != ( vec_len [u] payload ) + 4 kn {
+        ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    } {}
+    ^ @ ?( Vec u ) { T ( bytes_slice payload 4 + 4 kn ) }
+}
+
 @ format_payload_db_create i db_id s name → ( Vec u ) {
     : ( Vec u ) name_bytes ( bytes_from_str name )
     : i name_len ( vec_len [u] name_bytes )

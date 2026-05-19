@@ -17,5 +17,9 @@ The current storage layer adds:
 
 - `src/log.nu`: append-only `.ndb` log files, hex file naming, LSN allocation, rotation, and deterministic log scanning
 - `src/env.nu`: environment handles, named database catalog replay, and database create/open records
+- `src/tree.nu`: an in-memory sorted byte-key index backed by owned key/value copies
+- `src/cursor.nu`: ordered cursor movement over the visible database tree
 
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error.
+
+Database `put`, `get`, and `delete` are currently autocommit operations. Writes append package-owned put/delete records to the log, then update the in-memory tree. Reopening an environment replays catalog and data records to rebuild visible state. The tree module is intentionally a small sorted-index slice first; replacing its internals with a real high-fanout B+tree should not change the public database or cursor API.
