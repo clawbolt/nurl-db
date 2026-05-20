@@ -39,10 +39,9 @@ pub : VerifyReport {
     ?? read_r {
         F _ → ^ @ !b NurlDbErr { F @ NurlDbErr { DbManifestMismatch } }
         T manifest → {
-            : b ok & & & & & ( string_contains manifest `NURLDB-MANIFEST-1` ) ( string_contains manifest `engine=page-v2` ) ( string_contains manifest `durability=sync` ) ( string_contains manifest `page-size=4096` ) ( string_contains manifest `page-file=pages-v2.ndp` ) ( string_contains manifest `log-magic=NDB1` )
-            : b state_ok | ( string_contains manifest `state=clean` ) ( string_contains manifest `state=dirty` )
+            : b ok ( manifest_page_v2_sync_identity_matches manifest )
             ( string_free manifest )
-            ? & ok state_ok {
+            ? ok {
                 ^ @ !b NurlDbErr { T T }
             } {}
             ^ @ !b NurlDbErr { F @ NurlDbErr { DbManifestMismatch } }

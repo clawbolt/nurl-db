@@ -243,24 +243,90 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ manifest_identity_matches String got EnvConfig cfg → b {
-    ? ! ( string_contains got `NURLDB-MANIFEST-1` ) { ^ F } {}
+    : ( Vec String ) lines ( string_split got `\n` )
+    : i line_count ( vec_len [String] lines )
+    : ~ b count_ok == line_count 7
+    ? == line_count 8 {
+        ? ( __manifest_line_matches_raw lines 7 `` ) {
+            = count_ok T
+        } {}
+    } {}
+    ? ! count_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 0 `NURLDB-MANIFEST-1` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
     : String engine_line ( string_new )
     ( string_push_str engine_line `engine=` )
     ( string_push_str engine_line ( storage_engine_name . cfg engine ) )
-    : b engine_ok ( string_contains got ( string_data engine_line ) )
+    : b engine_ok ( __manifest_line_matches_string lines 1 engine_line )
     ( string_free engine_line )
-    ? ! engine_ok { ^ F } {}
+    ? ! engine_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
     : String durability_line ( string_new )
     ( string_push_str durability_line `durability=` )
     ( string_push_str durability_line ( durability_name . cfg durability ) )
-    : b durability_ok ( string_contains got ( string_data durability_line ) )
+    : b durability_ok ( __manifest_line_matches_string lines 2 durability_line )
     ( string_free durability_line )
-    ? ! durability_ok { ^ F } {}
-    ? ! ( string_contains got `page-size=4096` ) { ^ F } {}
-    ? ! ( string_contains got `page-file=pages-v2.ndp` ) { ^ F } {}
-    ? ! ( string_contains got `log-magic=NDB1` ) { ^ F } {}
-    ? ! | ( string_contains got `state=clean` ) ( string_contains got `state=dirty` ) { ^ F } {}
+    ? ! durability_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 3 `page-size=4096` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 4 `page-file=pages-v2.ndp` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 5 `log-magic=NDB1` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_state_line_ok lines 6 ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
     ^ T
+}
+
+@ __manifest_line_matches_raw ( Vec String ) lines i idx s expected → b {
+    : ?String line_opt ( vec_get [String] lines idx )
+    ?? line_opt {
+        T line → ^ == ( nurl_str_eq ( string_data line ) expected ) 1
+        F _ → {}
+    }
+    ^ F
+}
+
+@ __manifest_line_matches_string ( Vec String ) lines i idx String expected → b {
+    : ?String line_opt ( vec_get [String] lines idx )
+    ?? line_opt {
+        T line → ^ ( string_eq line expected )
+        F _ → {}
+    }
+    ^ F
+}
+
+@ __manifest_state_line_ok ( Vec String ) lines i idx → b {
+    ^ | ( __manifest_line_matches_raw lines idx `state=clean` ) ( __manifest_line_matches_raw lines idx `state=dirty` )
+}
+
+@ manifest_page_v2_sync_identity_matches String got → b {
+    : EnvConfig cfg ( env_config_default `` )
+    = . cfg engine @ StorageEngine { PageV2 }
+    = . cfg durability @ DurabilityPolicy { Sync }
+    = . cfg production T
+    : b ok ( manifest_identity_matches got cfg )
+    ( env_config_free cfg )
+    ^ ok
 }
 
 @ manifest_write_state EnvConfig cfg s state → !v NurlDbErr {
