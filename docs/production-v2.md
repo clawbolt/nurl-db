@@ -64,6 +64,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_format_compat_test.nu`
 - `tests/page_btree_multilevel_test.nu`
 - `tests/page_btree_cow_update_test.nu`
+- `tests/page_btree_cow_insert_delete_test.nu`
 - `tests/page_btree_delete_test.nu`
 - `tests/page_btree_overflow_test.nu`
 - `tests/page_multi_database_test.nu`
