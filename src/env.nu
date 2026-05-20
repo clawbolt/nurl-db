@@ -550,6 +550,74 @@ $ `nurl-db/src/cleaner.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ __page_v2_visible_exists *EnvState st i db_id ( Vec u ) key → b {
+    : ?( Vec u ) got ( page_catalog_get . st page_catalog db_id key )
+    ?? got {
+        T value → {
+            ( vec_free [u] value )
+            ^ T
+        }
+        F empty → {
+            ( vec_free [u] empty )
+            ^ F
+        }
+    }
+}
+
+@ __page_v2_projected_count_after_put *EnvState st i db_id ( Vec TxnWrite ) writes ( Vec u ) key → i {
+    : ~ i projected ( page_catalog_count . st page_catalog db_id )
+    : i n ( vec_len [TxnWrite] writes )
+    : ~ i k 0
+    ~ < k n {
+        : ?TxnWrite got ( vec_get [TxnWrite] writes k )
+        ?? got {
+            T w → {
+                ? & == . w db_id db_id ! ( bytes_eq . w key key ) {
+                    : b base_exists ( __page_v2_visible_exists st db_id . w key )
+                    ? == . w kind ( txn_write_put_kind ) {
+                        ? ! base_exists { = projected + projected 1 } {}
+                    } {}
+                    ? == . w kind ( txn_write_delete_kind ) {
+                        ? base_exists { = projected - projected 1 } {}
+                    } {}
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ? ! ( __page_v2_visible_exists st db_id key ) {
+        = projected + projected 1
+    } {}
+    ^ projected
+}
+
+@ __page_v2_production_key_bounds *EnvState st ( Vec u ) key → !v NurlDbErr {
+    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    ? > ( vec_len [u] key ) ( page_v2_limited_production_max_key_bytes ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __page_v2_production_put_bounds *EnvState st i db_id ( Vec TxnWrite ) writes ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    : !v NurlDbErr key_r ( __page_v2_production_key_bounds st key )
+    ?? key_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    ? > ( vec_len [u] value ) ( page_v2_limited_production_max_value_bytes ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    : i projected ( __page_v2_projected_count_after_put st db_id writes key )
+    ? > projected ( page_v2_limited_production_max_records ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ __txn_close_after_commit_apply_failure *EnvState env *TransactionState txs → v {
     = . env recovery_required T
     ( lock_release_txn . env locks . txs id )
@@ -1346,6 +1414,8 @@ $ `nurl-db/src/cleaner.nu`
     : *EnvState env # *EnvState . txs env
     : !v NurlDbErr rr ( __env_recovery_required env )
     ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    : !v NurlDbErr bounds_r ( __page_v2_production_put_bounds env . dbs id . txs writes key value )
+    ?? bounds_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -1375,6 +1445,8 @@ $ `nurl-db/src/cleaner.nu`
     : *EnvState env # *EnvState . txs env
     : !v NurlDbErr rr ( __env_recovery_required env )
     ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    : !v NurlDbErr bounds_r ( __page_v2_production_key_bounds env key )
+    ?? bounds_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }

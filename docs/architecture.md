@@ -41,6 +41,8 @@ The current storage layer adds:
 
 `EnvConfig.production` is a staged production-contract flag. When true, `env_open` accepts only `PageV2` with `Sync` durability, acquires an owner lock, and validates or creates the environment `MANIFEST` before opening mutable storage files. The manifest and lock module boundary files exist separately, but their runtime helpers currently live in `src/env.nu` to stay under NURL's current import-graph lexer limit.
 
+The limited production profile is an executable bound, not just documentation. `PageV2` production writes reject keys larger than 256 bytes, values larger than 4,096 bytes, and inserts that would exceed 10,000 visible records with `DbProductionProfile`; non-production `PageV2` remains the experimental escape hatch for broader tests.
+
 The first v2 storage primitives are deliberately below the B+tree layer. `page_format.nu` defines fixed-size page encoding for leaf and internal pages with independent magic/version/type/page-id/LSN/checksum validation. `page_file.nu` stores page id `N` at byte offset `N * page_size` inside `pages-v2.ndp`, using durable positional reads, writes, sync, truncate, close, and existing-file recovery opens.
 
 `page_cache.nu` owns cloned page images, pin counts, dirty/clean state, and a conservative read/write gate. Multiple readers can coexist, but a writer requires exclusive access; readers are rejected while a writer is active. Dirty pages flush through `page_file.nu` and are marked clean only after page writes and file sync succeed. Failed writes, syncs, or page-format validation errors leave pages dirty so a later checkpoint path cannot accidentally publish unflushed state.

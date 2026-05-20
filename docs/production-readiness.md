@@ -21,11 +21,13 @@ The current named profile is `page-v2-limited-production-2026-05`. Its workload 
 - values up to 4,096 bytes
 - explicit operational use of checkpoint, clean, verify, backup, restore, and salvage procedures
 
+Production write paths enforce these bounds with `DbProductionProfile`. Updates to existing records remain allowed at the record limit, and an explicit transaction can replace a deleted record without exceeding the limit.
+
 Production open marks `MANIFEST` as `state=dirty`. A successful close normally rewrites it as `state=clean`. If the clean-marker write itself fails, close still succeeds with a dirty manifest because dirty reopen is the documented recovery path. Reopening a dirty but otherwise compatible manifest is allowed so recovery can inspect the WAL/page state before the next clean close.
 
 ## Current Failure Classes
 
-- `DbProductionProfile`: the caller requested production mode with an unsupported engine or durability policy.
+- `DbProductionProfile`: the caller requested production mode with an unsupported engine or durability policy, or a production write would exceed the named profile's record/key/value bounds.
 - `DbManifestMismatch`: the environment manifest is missing required production identity data or does not match the requested profile.
 - `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
 - `DbDurabilityAmbiguous`: a log record was appended but the following sync failed, so process-restart visibility and power-loss durability are intentionally reported as different claims.

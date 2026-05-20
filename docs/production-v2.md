@@ -2,7 +2,7 @@
 
 `PageV2` is an opt-in storage engine for nurl-db. It now has a narrow limited-production candidate profile, but it is not the default engine and it is not Berkeley DB or Berkeley DB Java Edition compatible.
 
-The current limited profile is `page-v2-limited-production-2026-05`: `PageV2`, `Sync`, `EnvConfig.production = T`, single owner, ordered KV workloads up to 10,000 records, keys up to 256 bytes, and values up to 4,096 bytes. Anything outside that profile remains experimental.
+The current limited profile is `page-v2-limited-production-2026-05`: `PageV2`, `Sync`, `EnvConfig.production = T`, single owner, ordered KV workloads up to 10,000 records, keys up to 256 bytes, and values up to 4,096 bytes. Production write paths enforce those record, key, and value bounds with `DbProductionProfile`. Anything outside that profile remains experimental.
 
 ## Current Guarantees
 

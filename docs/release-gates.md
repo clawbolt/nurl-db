@@ -12,7 +12,7 @@ Allowed use:
 - `PageV2`
 - `Sync`
 - `EnvConfig.production = T`
-- ordered KV workloads within the documented benchmark bounds
+- ordered KV workloads within the runtime-enforced benchmark bounds
 - explicit operational procedures for checkpoint, clean, verify, backup, restore, and salvage
 
 Required gates:

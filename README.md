@@ -107,7 +107,7 @@ The staged production profile is stricter. It must explicitly select `PageV2`, `
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
 
-That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`. The current named profile is `page-v2-limited-production-2026-05`; it is limited to single-owner ordered KV workloads up to 10,000 records, 256-byte keys, and 4,096-byte values.
+That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`. The current named profile is `page-v2-limited-production-2026-05`; it is limited to single-owner ordered KV workloads up to 10,000 records, 256-byte keys, and 4,096-byte values. Production write paths enforce those bounds and return `DbProductionProfile` when a put/delete would leave the supported profile.
 
 See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 

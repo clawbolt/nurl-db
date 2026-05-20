@@ -60,6 +60,8 @@ Supported only when all of these are true:
 - values up to 4,096 bytes
 - explicit checkpoint/clean/verify/backup procedures are part of operations
 
+Production `PageV2` write paths enforce these bounds with `DbProductionProfile`; benchmark scenarios above the profile must run with `EnvConfig.production = F` until a broader profile is defined.
+
 Anything beyond this profile is experimental. In particular, GB-scale datasets, high-concurrency workloads, online backup, HA/replication, record-level compaction, and default-engine promotion require separate evidence.
 
 ## Required Before Raising Bounds
