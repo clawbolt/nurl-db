@@ -38,6 +38,8 @@ Intentionally omitted for now:
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
+- `src/page_btree.nu`: minimal v2 page-backed ordered index
+- `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index

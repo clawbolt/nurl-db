@@ -296,7 +296,7 @@ stateDiagram-v2
 - v2 has a clear state lifecycle for page ownership, pins, dirty pages, and flush failure.
 - The first isolation model is documented and test-covered without claiming MVCC or full serializable behavior.
 
-- [ ] **Unit 4: Minimal V2 B+tree Pages and Ordered Cursor**
+- [x] **Unit 4: Minimal V2 B+tree Pages and Ordered Cursor**
 
 **Goal:** Implement the first real page-backed ordered index: leaf pages, internal pages, page splits, root split, lookup, put, delete marker behavior, and ordered traversal.
 

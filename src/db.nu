@@ -7,6 +7,8 @@ $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_file.nu`
 $ `nurl-db/src/page_cache.nu`
+$ `nurl-db/src/page_btree.nu`
+$ `nurl-db/src/page_cursor.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`

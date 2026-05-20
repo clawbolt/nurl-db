@@ -20,6 +20,13 @@ Page types currently reserved:
 - `1`: leaf page
 - `2`: internal page
 
+Current experimental payload shapes:
+
+- leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- internal page: `u32 child_count`, then for each child `u64 child_page_id`, `u32 first_key_len`, first key bytes
+
+The first internal-page shape is enough for the initial root-split milestone and cursor traversal tests. It is not a final high-fanout B+tree page layout.
+
 The v1 page checksum is intentionally simple while the engine is experimental: sum every byte in the fixed-size page modulo 2^32, excluding the checksum field itself. The decoder rejects bad magic, unsupported versions, unknown page types, length mismatches, page id mismatches, checksum mismatches, and non-zero padding.
 
 Page files currently use a single `pages-v2.ndp` file under the environment home. Page id `N` is stored at byte offset `N * page_size`. The page file layer only provides durable positional reads, writes, sync, truncate, close, and validation. B+tree structure, page allocation, checkpoint publication, and recovery semantics are intentionally left to later v2 units.
