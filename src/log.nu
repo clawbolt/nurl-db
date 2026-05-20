@@ -566,10 +566,10 @@ $ `nurl-db/src/format.nu`
             ?? . st durability {
                 Sync → {
                     ? ( fault_should_fail ( fault_wal_sync ) ) {
-                        ^ @ !i NurlDbErr { F ( __db_io ) }
+                        ^ @ !i NurlDbErr { F @ NurlDbErr { DbDurabilityAmbiguous } }
                     } {}
                     : !v IoErr sy ( durable_file_sync . st file )
-                    ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F ( __db_io ) } }
+                    ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbDurabilityAmbiguous } } }
                 }
                 _ → {}
             }

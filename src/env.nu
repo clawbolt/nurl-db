@@ -1323,10 +1323,26 @@ $ `nurl-db/src/cleaner.nu`
     ( vec_free [u] empty )
     ?? append_r {
         F e → {
-            ( __page_writer_gates_exit env page_write_gates )
-            ( vec_free [i] page_write_gates )
-            ( __txn_close_after_storage_failure env txs )
-            ^ @ !v NurlDbErr { F e }
+            ?? e {
+                DbDurabilityAmbiguous → {
+                    : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
+                    ( __page_writer_gates_exit env page_write_gates )
+                    ( vec_free [i] page_write_gates )
+                    ( lock_release_txn . env locks . txs id )
+                    ( txn_writes_reset . txs writes )
+                    = . txs active F
+                    ?? apply_r {
+                        F _ → ^ @ !v NurlDbErr { F e }
+                        T _ → ^ @ !v NurlDbErr { F e }
+                    }
+                }
+                _ → {
+                    ( __page_writer_gates_exit env page_write_gates )
+                    ( vec_free [i] page_write_gates )
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
+            }
         }
         T _ → {
             : !v NurlDbErr apply_r ( __apply_writes env . txs writes )

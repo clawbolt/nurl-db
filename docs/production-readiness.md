@@ -20,12 +20,13 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 - `DbProductionProfile`: the caller requested production mode with an unsupported engine or durability policy.
 - `DbManifestMismatch`: the environment manifest is missing required production identity data or does not match the requested profile.
 - `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
+- `DbDurabilityAmbiguous`: a log record was appended but the following sync failed, so process-restart visibility and power-loss durability are intentionally reported as different claims.
 
 ## Still Required Before Real Production Use
 
 - cleaner-driven space compaction, numeric space-amplification targets, and performance bounds
 - first-class operational verify wired through the environment API
-- broader read/cursor isolation coverage beyond the current snapshot-cursor, commit-failure cleanup, and no-wait writer-gate checks
+- broader read/cursor isolation coverage beyond the current snapshot-cursor, commit-failure cleanup, commit-sync ambiguity, and no-wait writer-gate checks
 - record/page cleaner and space reuse
 - verify, backup, salvage, stats, and compatibility tooling
 - deterministic fault matrix expansion, randomized crash testing, fuzzing, and soak gates

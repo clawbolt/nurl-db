@@ -22,6 +22,7 @@
     DbPageIdMismatch
     DbProductionProfile
     DbManifestMismatch
+    DbDurabilityAmbiguous
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -43,6 +44,7 @@
         DbPageIdMismatch → `page id mismatch`
         DbProductionProfile → `unsupported production profile`
         DbManifestMismatch → `environment manifest mismatch`
+        DbDurabilityAmbiguous → `durability ambiguous`
     }
 }
 
