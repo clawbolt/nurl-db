@@ -21,7 +21,7 @@
 
 Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, failed checkpoint append, and failed page writes.
 
-`PageV2` checkpoints flush dirty B+tree pages to `pages-v2.ndp` before appending a version `3` root-map checkpoint. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` root maps remain readable only as a compatibility bridge and derive the allocator frontier from their per-database metadata.
+`PageV2` checkpoints run catalog structural verification, flush dirty B+tree pages to `pages-v2.ndp`, then append a version `3` root-map checkpoint. A verification failure refuses to write the page file or append a checkpoint record. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` root maps remain readable only as a compatibility bridge and derive the allocator frontier from their per-database metadata.
 
 ## Production Profile Guard
 
@@ -59,6 +59,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_recovery_test.nu`
 - `tests/page_file_recovery_test.nu`
 - `tests/page_checkpoint_rootmap_test.nu`
+- `tests/page_checkpoint_preflight_test.nu`
 - `tests/page_recovery_corruption_test.nu`
 - `tests/page_format_compat_test.nu`
 - `tests/page_btree_multilevel_test.nu`

@@ -635,6 +635,11 @@ $ `nurl-db/src/page_btree.nu`
 @ page_catalog_checkpoint_home PageCatalog catalog LogManager log s home → !i NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i db_count ( vec_len [PageCatalogDb] . st dbs )
+    : !v NurlDbErr verify_r ( page_catalog_verify catalog )
+    ?? verify_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T _ → {}
+    }
     ? > db_count 0 {
         : !PageFile NurlDbErr pf_r ( page_file_open home . st page_size )
         ?? pf_r {
