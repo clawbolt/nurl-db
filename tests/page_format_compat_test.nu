@@ -94,12 +94,12 @@ $ `stdlib/core/vec.nu`
         F _ → {}
     }
     ( env_config_free cfg2 )
-    ( nurl_print `compat-v2-version ` )
+    ( nurl_print `compat-v3-version ` )
     ( nurl_print ( nurl_str_int ( latest_payload_version dir2 ) ) )
     ( nurl_print `\n` )
     : ~ i exit_code 0
     ? != ( latest_payload_version dir1 ) 1 { = exit_code 1 } {}
-    ? != ( latest_payload_version dir2 ) 2 { = exit_code 2 } {}
+    ? != ( latest_payload_version dir2 ) 3 { = exit_code 2 } {}
     ( cleanup_page_format_compat_dir dir1 )
     ( cleanup_page_format_compat_dir dir2 )
     ^ exit_code

@@ -23,7 +23,8 @@ $ `stdlib/core/vec.nu`
     } {}
 }
 
-@ write_rootmap_fixture s dir → v {
+@ write_rootmap_fixture s dir → i {
+    : ~ i root_id 0
     : EnvConfig cfg ( env_config_default dir )
     : !LogManager NurlDbErr log_r ( log_open cfg )
     ?? log_r {
@@ -39,6 +40,11 @@ $ `stdlib/core/vec.nu`
                     : ( Vec u ) value ( bytes_from_str `one` )
                     : !v NurlDbErr put_r ( page_catalog_put catalog 1 key value )
                     ?? put_r { T _ → {} F _ → {} }
+                    : ?PageBtree tree_opt ( page_catalog_tree catalog 1 )
+                    ?? tree_opt {
+                        T tree → = root_id ( page_btree_root_page_id tree )
+                        F _ → {}
+                    }
                     : !i NurlDbErr cp ( page_catalog_checkpoint_home catalog log dir )
                     ?? cp { T _ → {} F _ → {} }
                     ( vec_free [u] key )
@@ -50,16 +56,18 @@ $ `stdlib/core/vec.nu`
         }
     }
     ( env_config_free cfg )
+    ^ root_id
 }
 
-@ corrupt_root_page_magic s dir → v {
+@ corrupt_root_page_magic s dir i root_id → v {
     : String path ( page_file_path dir )
     : !( Vec u ) IoErr bytes_r ( read_file_bytes ( string_data path ) )
     ?? bytes_r {
         F _ → {}
         T bytes → {
-            ? > ( vec_len [u] bytes ) 0 {
-                ( vec_set [u] bytes 0 # u 88 )
+            : i off * root_id 192
+            ? > ( vec_len [u] bytes ) off {
+                ( vec_set [u] bytes off # u 88 )
                 : !v IoErr _ ( write_file_bytes ( string_data path ) bytes )
             } {}
             ( vec_free [u] bytes )
@@ -71,8 +79,8 @@ $ `stdlib/core/vec.nu`
 @ main → i {
     : s dir `nurl_db_page_recovery_corruption_test`
     ( cleanup_page_corruption_dir dir )
-    ( write_rootmap_fixture dir )
-    ( corrupt_root_page_magic dir )
+    : i root_id ( write_rootmap_fixture dir )
+    ( corrupt_root_page_magic dir root_id )
     : ~ i exit_code 0
     : !PageCatalog NurlDbErr recovered_r ( page_recover_home dir 192 )
     ?? recovered_r {

@@ -22,8 +22,8 @@ Implemented:
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
 - Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
-- `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots
-- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, snapshot cursors, overflow pages for large values, a page-id allocator primitive, and structural verification helpers
+- `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, and structural verification helpers
 
 Intentionally omitted for now:
 

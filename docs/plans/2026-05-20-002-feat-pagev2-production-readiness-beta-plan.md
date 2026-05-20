@@ -291,6 +291,7 @@ stateDiagram-v2
 - Test: `tests/page_alloc_test.nu`
 - Test: `tests/page_cursor_stability_test.nu`
 - Test: `tests/page_structural_verify_test.nu`
+- Test: `tests/page_multi_database_test.nu`
 
 **Approach:**
 - Add real multi-level internal pages and split propagation beyond the current root-split milestone.
@@ -299,6 +300,8 @@ stateDiagram-v2
 - Add overflow or large-value pages so the production profile has a documented key/value size story rather than only `DbPageTooLarge`.
 - Add structural verification helpers that walk roots, internal separators, leaf ordering, page IDs, free-list invariants, and overflow chains.
 - Define copy-on-write versus in-place update boundaries before enabling free-page reuse. If a page can be visible to an active reader or a checkpoint root, replacement must create a new safe version or be blocked by the read/write gate.
+
+**Progress note:** Multi-level pages, overflow chains, and environment-scoped page allocation across named databases have landed. Unit 3 remains open for incremental split propagation, merge/rebalance, durable freelist reuse, and final production performance behavior.
 
 **Execution note:** Test-first around structural invariants. B+tree changes can appear correct under small examples while violating recovery or cursor invariants.
 

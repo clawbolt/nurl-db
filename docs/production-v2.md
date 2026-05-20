@@ -7,9 +7,9 @@
 - `PageV2` uses the same public `Environment`, `Database`, `Transaction`, `Cursor`, and binding helpers as the legacy engine.
 - `Sync` durability asks WAL append paths to sync before returning success. A committed transaction whose commit record was durably appended can be recovered from WAL replay.
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
-- Recovery loads the newest valid v2 `page-checkpoint` record. Version `2` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore pending transaction write sets at that boundary, and replay later WAL records.
+- Recovery loads the newest valid v2 `page-checkpoint` record. Current version `3` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
-- The v2 tree now supports recursive multi-level leaf/internal pages, overflow pages for large values, and a reusable structural verifier for page id duplication, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
+- The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, and a reusable structural verifier for page id duplication, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
 
@@ -21,7 +21,7 @@
 
 Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, failed checkpoint append, and failed page writes.
 
-`PageV2` checkpoints flush dirty B+tree pages to `pages-v2.ndp` before appending a version `2` root-map checkpoint. A version `2` recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data.
+`PageV2` checkpoints flush dirty B+tree pages to `pages-v2.ndp` before appending a version `3` root-map checkpoint. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` root maps remain readable only as a compatibility bridge and derive the allocator frontier from their per-database metadata.
 
 ## Production Profile Guard
 
@@ -64,6 +64,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_btree_multilevel_test.nu`
 - `tests/page_btree_delete_test.nu`
 - `tests/page_btree_overflow_test.nu`
+- `tests/page_multi_database_test.nu`
 - `tests/page_alloc_test.nu`
 - `tests/page_cursor_stability_test.nu`
 - `tests/page_structural_verify_test.nu`

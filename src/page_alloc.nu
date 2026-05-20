@@ -64,3 +64,10 @@ $ `stdlib/core/vec.nu`
     = . st next_page_id next_page_id
     ( vec_clear [i] . st free_ids )
 }
+
+@ page_alloc_ensure_next PageAllocator pa i wanted_next_page_id → v {
+    : *PageAllocatorState st # *PageAllocatorState . pa ctl
+    ? > wanted_next_page_id . st next_page_id {
+        = . st next_page_id wanted_next_page_id
+    } {}
+}
