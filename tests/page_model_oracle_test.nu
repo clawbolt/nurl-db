@@ -1,4 +1,5 @@
 $ `nurl-db/src/db.nu`
+$ `nurl-db/tests/page_case_ledger.nu`
 $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/fs.nu`
@@ -191,6 +192,7 @@ $ `stdlib/std/fs.nu`
     ( cleanup_page_model_oracle_dir dir )
     : ~ i exit_code 0
     : ( Vec i ) model ( oracle_model_new )
+    : PageCaseLedger ledger ( page_case_ledger_new ( page_test_profile_fast ) )
     : EnvConfig cfg ( env_config_default dir )
     = . cfg engine @ StorageEngine { PageV2 }
     = . cfg durability @ DurabilityPolicy { Sync }
@@ -218,9 +220,12 @@ $ `stdlib/std/fs.nu`
                     ?? r4 { F e → { ( nurl_print `r4 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 7 } T _ → {} }
                     ?? r5 { F e → { ( nurl_print `r5 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 8 } T _ → {} }
                     ?? r6 { F e → { ( nurl_print `r6 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 9 } T _ → {} }
+                    ? == exit_code 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
                     : !i NurlDbErr cp ( env_checkpoint env )
                     ?? cp { F e → { ( nurl_print `checkpoint ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 10 } T _ → {} }
-                    ? != ( oracle_assert db model `before-reopen` ) 0 { = exit_code 11 } {}
+                    : i before_failures ( oracle_assert db model `before-reopen` )
+                    ? == before_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                    ? != before_failures 0 { = exit_code 11 } {}
                     ( database_free db )
                 }
             }
@@ -243,7 +248,9 @@ $ `stdlib/std/fs.nu`
                 ?? db2_r {
                     F e → { ( nurl_print `db2 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 14 }
                     T db2 → {
-                        ? != ( oracle_assert db2 model `after-reopen` ) 0 { = exit_code 15 } {}
+                        : i after_failures ( oracle_assert db2 model `after-reopen` )
+                        ? == after_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                        ? != after_failures 0 { = exit_code 15 } {}
                         ( database_free db2 )
                     }
                 }
@@ -255,6 +262,9 @@ $ `stdlib/std/fs.nu`
     } {}
 
     ( vec_free [i] model )
+    ( page_case_ledger_print_summary ledger )
+    ? != ( page_case_ledger_failed ledger ) 0 { = exit_code 17 } {}
+    ( page_case_ledger_free ledger )
     ( cleanup_page_model_oracle_dir dir )
     ^ exit_code
 }

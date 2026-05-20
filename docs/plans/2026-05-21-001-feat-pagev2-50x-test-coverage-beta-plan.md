@@ -216,7 +216,7 @@ flowchart LR
 - The repository has one obvious command for the 50x gate.
 - The first coverage report can answer both "how many cases ran?" and "which risk categories did they cover?"
 
-- [ ] **Unit 2: Model Oracle and Operation History Expansion**
+- [x] **Unit 2: Model Oracle and Operation History Expansion**
 
 **Goal:** Grow logical correctness coverage from small fixed histories to a broad matrix of operation histories with reproducible seeds.
 

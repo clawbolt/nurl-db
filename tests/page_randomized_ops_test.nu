@@ -1,4 +1,5 @@
 $ `nurl-db/src/db.nu`
+$ `nurl-db/tests/page_case_ledger.nu`
 $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/fs.nu`
@@ -202,6 +203,7 @@ $ `stdlib/ext/env.nu`
     ( string_push_int dir seed )
     ( cleanup_page_random_dir ( string_data dir ) )
     : ( Vec i ) model ( random_model_new )
+    : PageCaseLedger ledger ( page_case_ledger_new ( page_test_profile_fast ) )
     : ~ i exit_code 0
     : EnvConfig cfg ( env_config_default ( string_data dir ) )
     = . cfg engine @ StorageEngine { PageV2 }
@@ -223,37 +225,43 @@ $ `stdlib/ext/env.nu`
                         : i op & >> state 4 7
                         ? == op 0 {
                             : !v NurlDbErr r ( random_put db model seed idx step )
-                            ?? r { F e → { ( nurl_print `put ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 3 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `put ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 3 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 1 {
                             : !v NurlDbErr r ( random_delete db model idx )
-                            ?? r { F e → { ( nurl_print `delete ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 4 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `delete ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 4 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 2 {
                             : !v NurlDbErr r ( random_tx_put env db model seed idx step T )
-                            ?? r { F e → { ( nurl_print `tx-commit ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 5 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `tx-commit ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 5 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 3 {
                             : !v NurlDbErr r ( random_tx_put env db model seed idx step F )
-                            ?? r { F e → { ( nurl_print `tx-abort ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 6 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `tx-abort ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 6 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 4 {
                             : !i NurlDbErr r ( env_checkpoint env )
-                            ?? r { F e → { ( nurl_print `checkpoint ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 7 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `checkpoint ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 7 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 5 {
                             : !CleanerStats NurlDbErr r ( env_clean env )
-                            ?? r { F e → { ( nurl_print `clean ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 8 } T _ → {} }
+                            ?? r { F e → { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) ( nurl_print `clean ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 8 } T _ → ( page_case_ledger_record ledger ( page_test_category_logical ) T ) }
                         } {}
                         ? == op 6 {
-                            ? != ( random_assert db model seed `mid` ) 0 { = exit_code 9 } {}
+                            : i mid_failures ( random_assert db model seed `mid` )
+                            ? == mid_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                            ? != mid_failures 0 { = exit_code 9 } {}
                         } {}
                         ? == op 7 {
-                            ? != ( random_assert db model seed `scan` ) 0 { = exit_code 10 } {}
+                            : i scan_failures ( random_assert db model seed `scan` )
+                            ? == scan_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                            ? != scan_failures 0 { = exit_code 10 } {}
                         } {}
                         = step + step 1
                     }
-                    ? != ( random_assert db model seed `before-reopen` ) 0 { = exit_code 11 } {}
+                    : i before_failures ( random_assert db model seed `before-reopen` )
+                    ? == before_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                    ? != before_failures 0 { = exit_code 11 } {}
                     ( database_free db )
                 }
             }
@@ -276,7 +284,9 @@ $ `stdlib/ext/env.nu`
                 ?? db2_r {
                     F e → { ( nurl_print `db2 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) = exit_code 14 }
                     T db2 → {
-                        ? != ( random_assert db2 model seed `after-reopen` ) 0 { = exit_code 15 } {}
+                        : i after_failures ( random_assert db2 model seed `after-reopen` )
+                        ? == after_failures 0 { ( page_case_ledger_record ledger ( page_test_category_logical ) T ) } { ( page_case_ledger_record ledger ( page_test_category_logical ) F ) }
+                        ? != after_failures 0 { = exit_code 15 } {}
                         ( database_free db2 )
                     }
                 }
@@ -288,6 +298,9 @@ $ `stdlib/ext/env.nu`
     } {}
 
     ( vec_free [i] model )
+    ( page_case_ledger_print_summary ledger )
+    ? != ( page_case_ledger_failed ledger ) 0 { = exit_code 18 } {}
+    ( page_case_ledger_free ledger )
     ( cleanup_page_random_dir ( string_data dir ) )
     ( string_free dir )
     ^ exit_code

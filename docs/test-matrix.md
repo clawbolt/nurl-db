@@ -62,6 +62,8 @@ NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak
 
 - `tests/page_model_oracle_test.nu` compares `PageV2` public API behavior against a small in-memory ordered KV model across puts, deletes, committed transactions, aborted transactions, checkpoint, and reopen.
 - `tests/page_randomized_ops_test.nu` runs deterministic seed-driven operation histories over put, delete, transaction commit/abort, checkpoint, clean, cursor scan, and reopen.
+- `tests/page_history_matrix_test.nu` runs named logical histories for ascending inserts, descending inserts, replacement/delete churn, transaction commit/abort, checkpoint, clean, and reopen.
+- `tests/page_model_profile_test.nu` locks down the shared coverage-profile floors used by matrix tests.
 - `tests/engine_differential_test.nu` keeps overlapping legacy and `PageV2` semantics aligned while `PageV2` remains opt-in.
 
 ## Corruption Classes

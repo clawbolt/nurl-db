@@ -36,3 +36,7 @@ The release profile must also satisfy category floors. This prevents easy put/ge
 Use `tests/run_coverage_matrix.sh` as the coverage entry point. It uses `NURL_DB_COVERAGE_PROFILE` to choose `fast`, `extended`, `soak`, or `release`.
 
 The runner is intentionally staged. Early implementation units add the ledger and profile plumbing; later units expand the actual matrix families until the release profile satisfies the documented floor.
+
+## Logical History Coverage
+
+The logical coverage layer uses a small ordered-map oracle plus named history matrices. It now covers the existing fixed oracle, seeded randomized operations, and explicit histories for ascending inserts, descending inserts, replacement/delete churn, transaction commit/abort, checkpoint, clean, and reopen. Later units add deterministic B+tree/cursor/transaction matrices and fault/corruption categories.
