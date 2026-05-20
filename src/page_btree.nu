@@ -39,6 +39,11 @@ $ `nurl-db/src/page_cache.nu`
     ( Vec u ) first_key
 }
 
+: PageBtreeInsertResult {
+    b applied
+    ( Vec PageBtreeChild ) children
+}
+
 @ __page_bytes_clone ( Vec u ) src → ( Vec u ) {
     : i n ( vec_len [u] src )
     : ( Vec u ) out ( vec_with_cap [u] n )
@@ -92,6 +97,14 @@ $ `nurl-db/src/page_cache.nu`
 
 @ __page_btree_cow_not_found → PageBtreeCowResult {
     ^ @ PageBtreeCowResult { F 0 ( vec_new [u] ) }
+}
+
+@ __page_btree_insert_result_free PageBtreeInsertResult r → v {
+    ( __page_btree_children_free . r children )
+}
+
+@ __page_btree_insert_result_none → PageBtreeInsertResult {
+    ^ @ PageBtreeInsertResult { F ( vec_new [PageBtreeChild] ) }
 }
 
 @ __page_btree_leaf_magic_push ( Vec u ) out → v {
@@ -566,6 +579,27 @@ $ `nurl-db/src/page_cache.nu`
 @ __page_btree_leaf_payload_fits PageBtree tree ( Vec PageBtreeEntry ) entries → b {
     : *PageBtreeState st # *PageBtreeState . tree ctl
     ^ <= ( __page_btree_leaf_payload_len_for_tree tree entries ) ( page_payload_capacity . st page_size )
+}
+
+@ __page_btree_internal_payload_len ( Vec PageBtreeChild ) children → i {
+    : ~ i out 4
+    : ~ i k 0
+    ~ < k ( vec_len [PageBtreeChild] children ) {
+        : ?PageBtreeChild got ( vec_get [PageBtreeChild] children k )
+        ?? got {
+            T child → {
+                = out + out 12
+                = out + out ( vec_len [u] . child first_key )
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ out
+}
+
+@ __page_btree_internal_payload_fits ( Vec PageBtreeChild ) children i page_size → b {
+    ^ <= ( __page_btree_internal_payload_len children ) ( page_payload_capacity page_size )
 }
 
 @ __page_btree_decode_leaf_into ( Vec u ) payload ( Vec PageBtreeEntry ) out → !v NurlDbErr {
@@ -1272,6 +1306,54 @@ $ `nurl-db/src/page_cache.nu`
     ^ idx
 }
 
+@ __page_btree_make_leaf_child PageBtree tree ( Vec PageBtreeEntry ) entries i from i to → !PageBtreeChild NurlDbErr {
+    : !( Vec u ) NurlDbErr payload_r ( __page_btree_encode_leaf_for_tree tree entries from to )
+    ?? payload_r {
+        F e → ^ @ !PageBtreeChild NurlDbErr { F e }
+        T payload → {
+            : i page_id ( __page_btree_take_page_id tree )
+            : Page leaf @ Page { page_id ( page_kind_leaf ) 0 payload }
+            : !v NurlDbErr put_r ( page_cache_insert_dirty ( page_btree_cache tree ) leaf )
+            ( vec_free [u] payload )
+            ?? put_r {
+                F e → ^ @ !PageBtreeChild NurlDbErr { F e }
+                T _ → {}
+            }
+            : ?PageBtreeEntry first_opt ( vec_get [PageBtreeEntry] entries from )
+            ?? first_opt {
+                T first → ^ @ !PageBtreeChild NurlDbErr { T @ PageBtreeChild { page_id ( __page_bytes_clone . first key ) } }
+                F _ → ^ @ !PageBtreeChild NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            }
+        }
+    }
+}
+
+@ __page_btree_make_internal_child PageBtree tree ( Vec PageBtreeChild ) children i from i to → !PageBtreeChild NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ? <= to from {
+        ^ @ !PageBtreeChild NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    : !( Vec u ) NurlDbErr payload_r ( __page_btree_encode_internal_range children from to . st page_size )
+    ?? payload_r {
+        F e → ^ @ !PageBtreeChild NurlDbErr { F e }
+        T payload → {
+            : i page_id ( __page_btree_take_page_id tree )
+            : Page internal @ Page { page_id ( page_kind_internal ) 0 payload }
+            : !v NurlDbErr put_r ( page_cache_insert_dirty . st cache internal )
+            ( vec_free [u] payload )
+            ?? put_r {
+                F e → ^ @ !PageBtreeChild NurlDbErr { F e }
+                T _ → {}
+            }
+            : ?PageBtreeChild first_opt ( vec_get [PageBtreeChild] children from )
+            ?? first_opt {
+                T first → ^ @ !PageBtreeChild NurlDbErr { T @ PageBtreeChild { page_id ( __page_bytes_clone . first first_key ) } }
+                F _ → ^ @ !PageBtreeChild NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            }
+        }
+    }
+}
+
 @ __page_btree_update_leaf_existing_cow PageBtree tree i page_id Page page ( Vec u ) key ( Vec u ) value → !PageBtreeCowResult NurlDbErr {
     : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
     : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload entries )
@@ -1616,6 +1698,248 @@ $ `nurl-db/src/page_cache.nu`
             } {}
             ( __page_btree_cow_result_free ins )
             ^ @ !b NurlDbErr { T F }
+        }
+    }
+}
+
+@ __page_btree_insert_split_leaf PageBtree tree i page_id Page page ( Vec u ) key ( Vec u ) value → !PageBtreeInsertResult NurlDbErr {
+    : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
+    : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload entries )
+    ?? dec {
+        F e → {
+            ( __page_btree_entries_free entries )
+            ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+        }
+        T _ → {}
+    }
+    : i idx ( __page_btree_lower_bound entries key )
+    : ~ b exists F
+    ? < idx ( vec_len [PageBtreeEntry] entries ) {
+        : ?PageBtreeEntry got ( vec_get [PageBtreeEntry] entries idx )
+        ?? got {
+            T entry → ? == ( __page_bytes_cmp . entry key key ) 0 { = exists T } {}
+            F _ → {}
+        }
+    } {}
+    ? exists {
+        ( __page_btree_entries_free entries )
+        ^ @ !PageBtreeInsertResult NurlDbErr { T ( __page_btree_insert_result_none ) }
+    } {}
+    ( __page_btree_entries_put entries key value )
+    ? ( __page_btree_leaf_payload_fits tree entries ) {
+        ( __page_btree_entries_free entries )
+        ^ @ !PageBtreeInsertResult NurlDbErr { T ( __page_btree_insert_result_none ) }
+    } {}
+    : i count ( vec_len [PageBtreeEntry] entries )
+    : i mid / + count 1 2
+    : !PageBtreeChild NurlDbErr left_r ( __page_btree_make_leaf_child tree entries 0 mid )
+    ?? left_r {
+        F e → {
+            ( __page_btree_entries_free entries )
+            ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+        }
+        T left → {
+            : !PageBtreeChild NurlDbErr right_r ( __page_btree_make_leaf_child tree entries mid count )
+            ( __page_btree_entries_free entries )
+            ?? right_r {
+                F e → {
+                    ( __page_btree_child_free left )
+                    ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                }
+                T right → {
+                    : ( Vec PageBtreeChild ) out ( vec_new [PageBtreeChild] )
+                    ( vec_push [PageBtreeChild] out left )
+                    ( vec_push [PageBtreeChild] out right )
+                    : !v NurlDbErr retire_r ( __page_btree_retire_subtree_ids tree page_id )
+                    ?? retire_r {
+                        F e → {
+                            ( __page_btree_children_free out )
+                            ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                        }
+                        T _ → ^ @ !PageBtreeInsertResult NurlDbErr { T @ PageBtreeInsertResult { T out } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ __page_btree_internal_children_with_insert PageBtree tree ( Vec PageBtreeChild ) children i idx PageBtreeInsertResult ins → !( Vec PageBtreeChild ) NurlDbErr {
+    : ( Vec PageBtreeChild ) next ( vec_new [PageBtreeChild] )
+    : i n ( vec_len [PageBtreeChild] children )
+    : ~ i k 0
+    ~ < k n {
+        ? == k idx {
+            : ~ i j 0
+            ~ < j ( vec_len [PageBtreeChild] . ins children ) {
+                : ?PageBtreeChild got_new ( vec_get [PageBtreeChild] . ins children j )
+                ?? got_new {
+                    T child → ( vec_push [PageBtreeChild] next @ PageBtreeChild { . child page_id ( __page_bytes_clone . child first_key ) } )
+                    F _ → {}
+                }
+                = j + j 1
+            }
+        } {
+            : ?PageBtreeChild got_old ( vec_get [PageBtreeChild] children k )
+            ?? got_old {
+                T child → ( vec_push [PageBtreeChild] next @ PageBtreeChild { . child page_id ( __page_bytes_clone . child first_key ) } )
+                F _ → {}
+            }
+        }
+        = k + k 1
+    }
+    ? == n 0 {
+        ( __page_btree_children_free next )
+        ^ @ !( Vec PageBtreeChild ) NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    ^ @ !( Vec PageBtreeChild ) NurlDbErr { T next }
+}
+
+@ __page_btree_internal_result_from_children PageBtree tree i page_id ( Vec PageBtreeChild ) children → !PageBtreeInsertResult NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ? ( __page_btree_internal_payload_fits children . st page_size ) {
+        : !PageBtreeChild NurlDbErr child_r ( __page_btree_make_internal_child tree children 0 ( vec_len [PageBtreeChild] children ) )
+        ?? child_r {
+            F e → ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+            T child → {
+                : ( Vec PageBtreeChild ) out ( vec_new [PageBtreeChild] )
+                ( vec_push [PageBtreeChild] out child )
+                ( __page_btree_retire_one_page tree page_id )
+                ^ @ !PageBtreeInsertResult NurlDbErr { T @ PageBtreeInsertResult { T out } }
+            }
+        }
+    } {}
+    : i count ( vec_len [PageBtreeChild] children )
+    : i mid / + count 1 2
+    : !PageBtreeChild NurlDbErr left_r ( __page_btree_make_internal_child tree children 0 mid )
+    ?? left_r {
+        F e → ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+        T left → {
+            : !PageBtreeChild NurlDbErr right_r ( __page_btree_make_internal_child tree children mid count )
+            ?? right_r {
+                F e → {
+                    ( __page_btree_child_free left )
+                    ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                }
+                T right → {
+                    : ( Vec PageBtreeChild ) out ( vec_new [PageBtreeChild] )
+                    ( vec_push [PageBtreeChild] out left )
+                    ( vec_push [PageBtreeChild] out right )
+                    ( __page_btree_retire_one_page tree page_id )
+                    ^ @ !PageBtreeInsertResult NurlDbErr { T @ PageBtreeInsertResult { T out } }
+                }
+            }
+        }
+    }
+}
+
+@ __page_btree_insert_split_page PageBtree tree i page_id ( Vec u ) key ( Vec u ) value → !PageBtreeInsertResult NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+    ?? page_r {
+        F e → ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+        T page → {
+            ? == . page kind ( page_kind_leaf ) {
+                : !PageBtreeInsertResult NurlDbErr leaf_r ( __page_btree_insert_split_leaf tree page_id page key value )
+                ( page_free page )
+                ^ leaf_r
+            } {}
+            ? != . page kind ( page_kind_internal ) {
+                ( page_free page )
+                ^ @ !PageBtreeInsertResult NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+            } {}
+            : !( Vec PageBtreeChild ) NurlDbErr children_r ( __page_btree_decode_internal . page payload )
+            ( page_free page )
+            ?? children_r {
+                F e → ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                T children → {
+                    : i idx ( __page_btree_child_index_for_key children key )
+                    : ?PageBtreeChild child_opt ( vec_get [PageBtreeChild] children idx )
+                    ?? child_opt {
+                        F _ → {
+                            ( __page_btree_children_free children )
+                            ^ @ !PageBtreeInsertResult NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                        }
+                        T child → {
+                            : !PageBtreeInsertResult NurlDbErr ins_r ( __page_btree_insert_split_page tree . child page_id key value )
+                            ?? ins_r {
+                                F e → {
+                                    ( __page_btree_children_free children )
+                                    ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                                }
+                                T ins → {
+                                    ? ! . ins applied {
+                                        ( __page_btree_insert_result_free ins )
+                                        ( __page_btree_children_free children )
+                                        ^ @ !PageBtreeInsertResult NurlDbErr { T ( __page_btree_insert_result_none ) }
+                                    } {}
+                                    : !( Vec PageBtreeChild ) NurlDbErr next_r ( __page_btree_internal_children_with_insert tree children idx ins )
+                                    ( __page_btree_insert_result_free ins )
+                                    ( __page_btree_children_free children )
+                                    ?? next_r {
+                                        F e → ^ @ !PageBtreeInsertResult NurlDbErr { F e }
+                                        T next_children → {
+                                            : !PageBtreeInsertResult NurlDbErr out_r ( __page_btree_internal_result_from_children tree page_id next_children )
+                                            ( __page_btree_children_free next_children )
+                                            ^ out_r
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ __page_btree_put_insert_split_cow PageBtree tree ( Vec u ) key ( Vec u ) value → !b NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !PageBtreeInsertResult NurlDbErr ins_r ( __page_btree_insert_split_page tree . st root_page_id key value )
+    ?? ins_r {
+        F e → ^ @ !b NurlDbErr { F e }
+        T ins → {
+            ? ! . ins applied {
+                ( __page_btree_insert_result_free ins )
+                ^ @ !b NurlDbErr { T F }
+            } {}
+            : i child_count ( vec_len [PageBtreeChild] . ins children )
+            ? == child_count 1 {
+                : ?PageBtreeChild got ( vec_get [PageBtreeChild] . ins children 0 )
+                ?? got {
+                    T child → {
+                        = . st root_page_id . child page_id
+                        ( __page_btree_insert_result_free ins )
+                        ^ @ !b NurlDbErr { T T }
+                    }
+                    F _ → {
+                        ( __page_btree_insert_result_free ins )
+                        ^ @ !b NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                    }
+                }
+            } {}
+            : !( Vec u ) NurlDbErr payload_r ( __page_btree_encode_internal . ins children . st page_size )
+            ?? payload_r {
+                F e → {
+                    ( __page_btree_insert_result_free ins )
+                    ^ @ !b NurlDbErr { F e }
+                }
+                T payload → {
+                    : i new_root_id ( __page_btree_take_page_id tree )
+                    : Page root @ Page { new_root_id ( page_kind_internal ) 0 payload }
+                    : !v NurlDbErr put_r ( page_cache_insert_dirty . st cache root )
+                    ( vec_free [u] payload )
+                    ( __page_btree_insert_result_free ins )
+                    ?? put_r {
+                        F e → ^ @ !b NurlDbErr { F e }
+                        T _ → {
+                            = . st root_page_id new_root_id
+                            ^ @ !b NurlDbErr { T T }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2180,6 +2504,11 @@ $ `nurl-db/src/page_cache.nu`
     }
     : !b NurlDbErr ins_r ( __page_btree_put_insert_no_split_cow tree key value )
     ?? ins_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T inserted → ? inserted { ^ @ !v NurlDbErr { T 0 } } {}
+    }
+    : !b NurlDbErr split_r ( __page_btree_put_insert_split_cow tree key value )
+    ?? split_r {
         F e → ^ @ !v NurlDbErr { F e }
         T inserted → ? inserted { ^ @ !v NurlDbErr { T 0 } } {}
     }
