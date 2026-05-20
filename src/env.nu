@@ -1146,7 +1146,15 @@ $ `nurl-db/src/cleaner.nu`
         : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_db_create ) 0 id payload )
         ( vec_free [u] payload )
         ?? append_r {
-            F e → ^ @ !Database NurlDbErr { F e }
+            F e → {
+                ?? e {
+                    DbDurabilityAmbiguous → {
+                        = . st recovery_required T
+                        ^ @ !Database NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                    }
+                    _ → ^ @ !Database NurlDbErr { F e }
+                }
+            }
             T _ → {
                 : !v NurlDbErr ensure_r ( page_catalog_ensure_db . st page_catalog id name )
                 ?? ensure_r {
