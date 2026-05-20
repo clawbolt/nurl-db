@@ -10,6 +10,7 @@
 - If appending the commit record fails, the transaction is marked closed, its private write set is discarded, and its locks are released without applying those writes to the visible tree.
 - If the commit record append succeeds but the following sync fails, `transaction_commit` returns `DbDurabilityAmbiguous`: the transaction is closed and applied to the live tree because recovery can observe the commit record, but the caller did not receive a durable-success promise for a power-loss model.
 - If the commit record is visible in WAL but applying the committed write set to the live `PageV2` tree fails, `transaction_commit` returns `DbRecoveryRequired`. The transaction is closed, locks are released, further mutating API calls are rejected, and the environment should be closed and reopened so WAL recovery becomes the authority.
+- If `env_close` fails while closing the log, the environment handle remains owned by the caller. The process-local registry and production owner lock are retained, so duplicate opens are still rejected and a later `env_close` retry can finish the release path.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree. A live public cursor holds a read slot, so public `PageV2` commits fail with `DbLockConflict` rather than modifying page-cache state under that cursor.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
@@ -43,6 +44,7 @@ The first v2 isolation model is deliberately conservative:
 - deterministic no-wait record locks for transaction conflicts
 - deterministic no-wait reader/writer conflicts while a snapshot cursor is live
 - read-your-writes inside explicit transactions
+- non-cursor transaction reads observe the latest committed visible tree state; they are not repeatable-read snapshots
 - no full serializable claim yet
 
 This is closer to a hardening milestone than a final concurrency design.
@@ -81,8 +83,11 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_catalog_verify_test.nu`
 - `tests/page_alloc_test.nu`
 - `tests/page_freelist_checkpoint_test.nu`
+- `tests/page_close_failure_test.nu`
+- `tests/page_lock_wait_test.nu`
 - `tests/page_reader_stability_test.nu`
 - `tests/page_cursor_stability_test.nu`
+- `tests/page_txn_isolation_test.nu`
 - `tests/page_txn_apply_failure_test.nu`
 - `tests/page_txn_failure_test.nu`
 - `tests/page_txn_sync_failure_test.nu`

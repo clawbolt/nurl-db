@@ -333,7 +333,7 @@ stateDiagram-v2
 - `PageV2` no longer depends on rebuild-first or single-level assumptions for ordered storage.
 - Structural verification becomes reusable by recovery, tests, and operational `verify`.
 
-- [ ] **Unit 4: Transaction Isolation, Reader Stability, and Error Semantics**
+- [x] **Unit 4: Transaction Isolation, Reader Stability, and Error Semantics**
 
 **Goal:** Strengthen concurrency semantics enough for the supported single-owner production profile and make all transaction failure paths explicit.
 
@@ -349,6 +349,7 @@ stateDiagram-v2
 - Modify: `src/page_cursor.nu`
 - Modify: `src/errors.nu`
 - Test: `tests/page_txn_isolation_test.nu`
+- Test: `tests/page_close_failure_test.nu`
 - Test: `tests/page_reader_stability_test.nu`
 - Test: `tests/page_lock_wait_test.nu`
 - Test: `tests/page_txn_apply_failure_test.nu`
@@ -364,7 +365,7 @@ stateDiagram-v2
 - Keep transaction state transitions documented enough for verify/fault tests to classify active, committed-visible, aborted, failed-closed, and recovered states.
 - Keep room for full serializable or MVCC later without claiming it now.
 
-**Progress note:** Commit append failure cleanup has landed for `PageV2`: a failed commit append now closes the transaction, releases record locks, discards private writes, leaves the visible tree unchanged, and is covered by `tests/page_txn_failure_test.nu`. Public `PageV2` commits now acquire affected writer gates before appending the commit record; a live snapshot cursor causes `DbLockConflict` before the durable commit boundary and is covered by `tests/page_reader_stability_test.nu`. Commit sync failure after append is now classified as `DbDurabilityAmbiguous`; the transaction closes, applies to the live tree for process-restart consistency, and is covered by `tests/page_txn_sync_failure_test.nu`. Page apply failure after a visible commit record is now classified as `DbRecoveryRequired`; the transaction closes, locks are released, mutating APIs are blocked until reopen, and WAL recovery replays the committed record, covered by `tests/page_txn_apply_failure_test.nu`. Remaining Unit 4 work still includes close failure behavior, lock-wait/no-wait documentation coverage, and broader isolation tests.
+**Progress note:** Complete. Commit append failure cleanup has landed for `PageV2`: a failed commit append now closes the transaction, releases record locks, discards private writes, leaves the visible tree unchanged, and is covered by `tests/page_txn_failure_test.nu`. Public `PageV2` commits now acquire affected writer gates before appending the commit record; a live snapshot cursor causes `DbLockConflict` before the durable commit boundary and is covered by `tests/page_reader_stability_test.nu`. Commit sync failure after append is now classified as `DbDurabilityAmbiguous`; the transaction closes, applies to the live tree for process-restart consistency, and is covered by `tests/page_txn_sync_failure_test.nu`. Page apply failure after a visible commit record is now classified as `DbRecoveryRequired`; the transaction closes, locks are released, mutating APIs are blocked until reopen, and WAL recovery replays the committed record, covered by `tests/page_txn_apply_failure_test.nu`. Close failure behavior is covered by `tests/page_close_failure_test.nu`: failed `env_close` keeps the handle, registry, and owner lock live until retry succeeds. No-wait record lock behavior is covered by `tests/page_lock_wait_test.nu`, and the current latest-visible transaction read model plus read-your-writes overlay is covered by `tests/page_txn_isolation_test.nu`.
 
 **Patterns to follow:**
 - Existing no-wait lock discipline in `src/lock.nu`.

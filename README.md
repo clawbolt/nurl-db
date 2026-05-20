@@ -118,6 +118,8 @@ The binding helpers allocate and free those buffers for common scalar cases:
 
 String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`. Free cursor, transaction, and database handles before closing their environment; `env_close` returns `DbHandleOpen` while child handles are still live.
 
+If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds.
+
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 
 Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.

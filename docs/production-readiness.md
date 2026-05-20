@@ -22,12 +22,13 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 - `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
 - `DbDurabilityAmbiguous`: a log record was appended but the following sync failed, so process-restart visibility and power-loss durability are intentionally reported as different claims.
 - `DbRecoveryRequired`: a commit record is visible in WAL but the live page tree could not be updated safely, so mutating work must stop until close/reopen recovery replays the authoritative log.
+- `DbIo` from `env_close`: close did not complete, so the environment handle remains owned by the caller and can be closed again after the transient failure clears.
 
 ## Still Required Before Real Production Use
 
 - cleaner-driven space compaction, numeric space-amplification targets, and performance bounds
 - first-class operational verify wired through the environment API
-- broader read/cursor isolation coverage beyond the current snapshot-cursor, commit-failure cleanup, commit-sync ambiguity, post-commit apply failure, and no-wait writer-gate checks
+- stronger serializable or MVCC isolation beyond the current no-wait lock model, latest-visible transaction reads, and stable snapshot cursors
 - record/page cleaner and space reuse
 - verify, backup, salvage, stats, and compatibility tooling
 - deterministic fault matrix expansion, randomized crash testing, fuzzing, and soak gates
