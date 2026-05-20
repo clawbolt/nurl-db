@@ -18,6 +18,8 @@ Use `stats_home home` for closed-directory metrics or `env_stats env` for live m
 
 `restore_home backup target` uses the same copy-and-verify path. A copied directory that fails verify is a failed backup/restore, not a degraded success.
 
+The release matrix exercises rejected open-environment backups, target-exists restore failures, corrupted backup manifests, and restore-then-verify behavior.
+
 Online backup is intentionally out of scope for this milestone.
 
 ## Salvage
@@ -25,6 +27,8 @@ Online backup is intentionally out of scope for this milestone.
 `salvage_home home` is read-only and best-effort. It first tries normal page-file recovery. If durable page recovery fails, it falls back to replaying valid WAL records into an in-memory catalog and returns exported `PageCatalogKv` entries. Salvage never rewrites the source environment.
 
 Use salvage to export recoverable keys for inspection. Do not treat salvage output as an in-place repair.
+
+The salvage matrix verifies that damaged page files are detected by verify/stats while salvage can still export log-replayable records without recreating or mutating the missing page file.
 
 ## Checkpoint And Clean
 

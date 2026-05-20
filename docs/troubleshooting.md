@@ -12,6 +12,8 @@ Backups refuse to overwrite an existing directory. Choose a new target path or r
 
 Treat these as hard verification failures inside the durable prefix unless the failure is known to be a physical tail truncation. Run `verify_home` first, then `salvage_home` if you need a read-only export of recoverable records.
 
+The corruption test matrix classifies missing page files, bad manifests, and damaged backup sets separately so operators can distinguish restore/backup misuse from hard storage corruption.
+
 ## `DbRecoveryRequired`
 
 A commit record may already be visible in WAL, but the live environment could not apply it safely. Stop mutating the handle, close if possible, and reopen the environment so WAL recovery becomes authoritative.

@@ -56,3 +56,9 @@ These cases count under the fault category. A case only counts when it asserts b
 The crash/replay layer uses `tests/page_crash_histories.nu` as the shared history definition and `tests/page_crash_history_worker.nu` as the scriptable worker. The curated corpus lives in `tests/corpus/pagev2-seeds.txt` and `tests/corpus/pagev2-histories.txt`.
 
 `tests/page_replay_corpus_test.nu` runs a small deterministic subset in the fast suite and records crash-category cases. `tests/run_crash_safety.sh` and `tests/run_soak.sh` run the same histories across profile-selected seeds so a failing release run can be replayed by seed and history id.
+
+## Operations And Corruption Coverage
+
+The operations layer has a dedicated happy-path matrix for `env_stats`, `env_verify`, `verify_home`, `stats_home`, `backup_home`, `restore_home`, and `salvage_home`. Corruption-focused operational tests cover open-source backup rejection, restore target collision, corrupted backup manifest classification, missing page-file verify/stats failure, salvage export, and read-only salvage behavior.
+
+These cases count under the operations and corruption categories, depending on whether the assertion is about an operator command succeeding or a damaged state being classified correctly.

@@ -87,7 +87,13 @@ NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak
 - corrupted root page: hard page-format failure
 - mismatched production manifest: `DbManifestMismatch`
 
-Future salvage tooling belongs to Unit 7; Unit 6 only classifies these failures and ensures they do not silently turn into mixed committed state.
+The operational corruption matrix adds damaged backup manifests, missing page files, and read-only salvage checks so recovery tooling has classification evidence beyond open-time failures.
+
+## Operations And Recovery Tools
+
+- `tests/page_ops_matrix_test.nu` covers live and closed stats/verify, backup, restore, and salvage over a clean production-profile environment.
+- `tests/page_backup_corruption_test.nu` covers backup rejection while open, restore target collision, corrupted backup manifest classification, and source readability after a failed restore.
+- `tests/page_salvage_matrix_test.nu` covers missing page-file detection by verify/stats, read-only salvage export from WAL, and source immutability after salvage.
 
 ## Crash And Soak Gates
 

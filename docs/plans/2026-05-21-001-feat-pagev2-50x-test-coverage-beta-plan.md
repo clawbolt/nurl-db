@@ -393,7 +393,7 @@ flowchart LR
 - Failure output contains seed, history id, step, and profile.
 - The release evidence distinguishes simulated abrupt close from any true process-kill coverage that the runner can support.
 
-- [ ] **Unit 6: Corruption, Recovery, Backup, and Salvage Matrix**
+- [x] **Unit 6: Corruption, Recovery, Backup, and Salvage Matrix**
 
 **Goal:** Expand hard-corruption and operational recovery coverage so `verify`, `backup`, `restore`, and `salvage` are tested under realistic damaged states.
 
