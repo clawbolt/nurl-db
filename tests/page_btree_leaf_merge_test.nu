@@ -65,6 +65,13 @@ $ `stdlib/core/vec.nu`
                 F e → { ( nurl_print `delete5 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) ( page_btree_free tree ) ^ 1 }
                 T removed → ? removed {} { ^ ( merge_fail `delete5-missing` tree ) }
             }
+            : ( Vec u ) k4_for_delete ( merge_key 4 )
+            : !b NurlDbErr del4 ( page_btree_delete tree k4_for_delete )
+            ( vec_free [u] k4_for_delete )
+            ?? del4 {
+                F e → { ( nurl_print `delete4 ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) ( page_btree_free tree ) ^ 1 }
+                T removed → ? removed {} { ^ ( merge_fail `delete4-missing` tree ) }
+            }
             : i reachable_after_merge ( merge_reachable_count tree )
             : i retired_after_merge ( page_btree_retired_page_count tree )
             : i retired_delta - retired_after_merge retired_before_merge
@@ -82,11 +89,11 @@ $ `stdlib/core/vec.nu`
                 ( page_btree_free tree )
                 ^ 1
             } {}
-            ? != ( page_btree_count tree ) 4 { ^ ( merge_fail `merge-count` tree ) } {}
-            : ( Vec u ) k4 ( merge_key 4 )
-            : ?( Vec u ) got4 ( page_btree_get tree k4 )
-            ( vec_free [u] k4 )
-            ?? got4 {
+            ? != ( page_btree_count tree ) 3 { ^ ( merge_fail `merge-count` tree ) } {}
+            : ( Vec u ) k2 ( merge_key 2 )
+            : ?( Vec u ) got2 ( page_btree_get tree k2 )
+            ( vec_free [u] k2 )
+            ?? got2 {
                 T value → ( vec_free [u] value )
                 F value → { ( vec_free [u] value ) ^ ( merge_fail `remaining-missing` tree ) }
             }
