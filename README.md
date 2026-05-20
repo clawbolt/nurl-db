@@ -18,6 +18,7 @@ Implemented:
 - Conservative explicit log cleaning via `env_clean`
 - String and integer binding helpers in `src/bind.nu`
 - Same-process duplicate `env_open` protection for the same home directory
+- Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
 
 Intentionally omitted for now:
 
@@ -27,10 +28,13 @@ Intentionally omitted for now:
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
 - A real page-cache-backed B+tree; the current tree is an API-stable sorted in-memory index
+- The experimental `PageV2` engine is selectable but intentionally returns `DbEngineUnavailable` until the page engine lands
 
 ## Layout
 
 - `src/db.nu`: public umbrella import
+- `src/engine.nu`: storage engine selection helpers
+- `src/page_engine.nu`: experimental v2 page engine placeholder
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
@@ -54,6 +58,13 @@ Open an environment and database:
 ```nu
 : EnvConfig cfg ( env_config_default `example.ndb.env` )
 : !Environment NurlDbErr opened ( env_open cfg )
+```
+
+`env_config_default` uses the legacy storage engine. The experimental page-backed v2 engine is opt-in and not implemented yet:
+
+```nu
+= . cfg engine @ StorageEngine { PageV2 }
+: !Environment NurlDbErr opened ( env_open cfg ) // DbEngineUnavailable for now
 ```
 
 The raw storage API uses owned `Vec[u]` buffers:

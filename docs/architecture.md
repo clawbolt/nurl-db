@@ -7,11 +7,13 @@ All paths in this package assume the workspace root contains both `nurl-repo/` a
 The first package layer contains only shared vocabulary:
 
 - `src/errors.nu`: package-owned error enum and messages
-- `src/config.nu`: environment configuration and durability policy names
+- `src/config.nu`: environment configuration, durability policy names, and storage engine selector
+- `src/engine.nu`: small helpers for dispatching by selected storage engine
+- `src/page_engine.nu`: placeholder for the opt-in experimental v2 page engine
 - `src/format.nu`: versioned log record header, payload helpers, checksum, encode/decode
 - `src/db.nu`: public umbrella import
 
-The storage layers planned after this scaffold are log manager, environment catalog, in-memory B+tree, transactions, checkpoint/recovery, cleaner, and bindings.
+The storage layers planned after the first scaffold were log manager, environment catalog, in-memory B+tree, transactions, checkpoint/recovery, cleaner, and bindings. The next production-oriented path adds an explicit storage engine selector so a page-backed v2 engine can be built beside the current implementation.
 
 The current storage layer adds:
 
@@ -22,6 +24,8 @@ The current storage layer adds:
 - `src/recovery.nu`: recovery inspection helpers for log/checkpoint state
 - `src/cleaner.nu`: explicit checkpoint-based log utilization and safe file retirement
 - `src/bind.nu`: convenience string and integer bindings layered over raw byte buffers
+
+`EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. Until the page-backed engine is implemented, opening with `PageV2` returns `DbEngineUnavailable`; it does not silently fall back to the legacy engine and does not register the environment as open.
 
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 

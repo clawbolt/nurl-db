@@ -166,7 +166,7 @@ sequenceDiagram
 
 ## Implementation Units
 
-- [ ] **Unit 1: Engine Selection and Legacy Preservation**
+- [x] **Unit 1: Engine Selection and Legacy Preservation**
 
 **Goal:** Add an explicit v2 engine selection surface without changing the default behavior or destabilizing the current engine.
 

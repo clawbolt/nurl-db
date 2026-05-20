@@ -16,6 +16,7 @@
     DbTxnClosed
     DbEnvOpen
     DbHandleOpen
+    DbEngineUnavailable
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -31,5 +32,6 @@
         DbTxnClosed → `transaction closed`
         DbEnvOpen → `environment already open`
         DbHandleOpen → `child handle still open`
+        DbEngineUnavailable → `storage engine unavailable`
     }
 }

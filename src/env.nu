@@ -4,6 +4,8 @@ $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
 $ `nurl-db/src/config.nu`
+$ `nurl-db/src/engine.nu`
+$ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
@@ -657,6 +659,9 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_open EnvConfig cfg → !Environment NurlDbErr {
     : s home ( string_data . cfg home )
+    ? ( engine_is_page_v2 . cfg engine ) {
+        ^ @ !Environment NurlDbErr { F ( page_engine_unavailable_error ) }
+    } {}
     : !v NurlDbErr reg_r ( __env_registry_register home )
     ?? reg_r {
         F e → ^ @ !Environment NurlDbErr { F e }
@@ -672,6 +677,7 @@ $ `nurl-db/src/cleaner.nu`
                     : EnvConfig cfg_copy ( env_config_default home )
                     = . cfg_copy log_file_max . cfg log_file_max
                     = . cfg_copy durability . cfg durability
+                    = . cfg_copy engine . cfg engine
                     = . st config cfg_copy
                     = . st log log
                     = . st catalog ( vec_new [DbEntry] )
