@@ -24,6 +24,9 @@
     DbManifestMismatch
     DbDurabilityAmbiguous
     DbRecoveryRequired
+    DbBackupTargetExists
+    DbBackupRequiresClosed
+    DbVerifyFailed
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -47,6 +50,9 @@
         DbManifestMismatch → `environment manifest mismatch`
         DbDurabilityAmbiguous → `durability ambiguous`
         DbRecoveryRequired → `recovery required`
+        DbBackupTargetExists → `backup target exists`
+        DbBackupRequiresClosed → `backup requires closed environment`
+        DbVerifyFailed → `verification failed`
     }
 }
 

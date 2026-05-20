@@ -22,6 +22,7 @@ Implemented:
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
 - Deterministic fault-injection tests for WAL, checkpoint, page I/O, manifest, lock cleanup, cleaner, close, and recovery boundaries
 - Model-oracle, randomized operation, corruption-matrix, crash-safety, and soak harnesses for the `PageV2` hardening path
+- Operational `PageV2` helpers for verify, close-required backup/restore, read-only salvage export, and stats/diagnostics
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
@@ -53,6 +54,10 @@ Intentionally omitted for now:
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
 - `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
+- `src/verify.nu`: manifest/WAL/page-catalog verification reports
+- `src/backup.nu`: close-required backup and restore helpers
+- `src/salvage.nu`: read-only best-effort key/value export
+- `src/stats.nu`: closed-home and live-environment diagnostics
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
@@ -62,6 +67,8 @@ Intentionally omitted for now:
 - `src/bind.nu`: string and integer convenience bindings
 - `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
 - `docs/test-matrix.md`: current deterministic fault, randomized, corruption, crash, and soak gates
+- `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
+- `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
@@ -147,12 +154,20 @@ Examples can be compiled with the same import-root convention used by `tests/run
 - `examples/scan.nu`
 - `examples/recovery.nu`
 - `examples/transaction.nu`
+- `examples/verify.nu`
+- `examples/backup_restore.nu`
 
 ## Maintenance Operations
 
 `env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
 
 `env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. For `PageV2`, cleaning first runs catalog verification and recovery preflight through the same root-map/page-file/WAL path used by reopen. Cleaner stats include retained log files, page-file bytes, and checkpoint-published free/retired page counts. This is intentionally conservative: it reduces WAL space after log rotation and safely publishes reusable page ids without claiming record-level compaction yet.
+
+`verify_home home` and `env_verify env` validate the manifest/WAL/page-catalog path and return a `VerifyReport`. `stats_home home` and `env_stats env` report WAL bytes, checkpoint age, page/catalog counters, cleaner eligibility, locks, handles, and recovery-required state.
+
+`backup_home source target` is close-required: it refuses an open source, copies the manifest, page file, and WAL files, then verifies the target before returning success. `restore_home backup target` uses the same copy-and-verify path. `salvage_home home` is read-only and can export recoverable `PageCatalogKv` records from the normal recovery path or a WAL-only fallback when the page file is damaged.
+
+See `docs/operations.md` and `docs/troubleshooting.md` for procedures and failure handling.
 
 ## File Format
 

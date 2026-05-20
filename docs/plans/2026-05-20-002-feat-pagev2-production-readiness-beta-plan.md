@@ -479,7 +479,7 @@ stateDiagram-v2
 
 **Progress note:** Complete for the production-readiness plan. The fault vocabulary now names WAL append/sync, page write/sync, checkpoint append/sync, recovery read, tail truncate, close, page flush, commit apply, cleaner delete, manifest write, lock cleanup, and a reserved backup point. Checkpoint sync and manifest write failures are wired into the storage path, lock cleanup can be faulted deterministically, and the fast suite covers the expanded matrix. Added model-oracle, randomized operation, and corruption-matrix tests in `tests/page_model_oracle_test.nu`, `tests/page_randomized_ops_test.nu`, and `tests/page_corruption_matrix_test.nu`. `tests/crash_worker.nu` now accepts reproducible seeds, `tests/run_crash_safety.sh` runs a named seed corpus, `tests/run_soak.sh` runs configurable randomized model plus crash-worker loops, and `docs/test-matrix.md` documents commands, seed controls, and coverage. The `backup` fault remains reserved until Unit 7 introduces a backup API.
 
-- [ ] **Unit 7: Operational Tools: Verify, Backup, Salvage, Metrics, and Diagnostics**
+- [x] **Unit 7: Operational Tools: Verify, Backup, Salvage, Metrics, and Diagnostics**
 
 **Goal:** Add the operational surface needed to run an embedded DB in production and investigate failures without writing custom recovery scripts.
 
@@ -528,6 +528,8 @@ stateDiagram-v2
 **Verification:**
 - A production user has supported procedures for health checks, backups, restore validation, and failure triage.
 - Operational commands do not weaken durability or mutate data unless explicitly documented.
+
+**Progress note:** Complete for the production-readiness plan. Added `src/verify.nu`, `src/stats.nu`, `src/backup.nu`, and `src/salvage.nu` through the public umbrella import. `verify_home`/`env_verify` validate manifest, WAL, durable page-catalog recovery, tree/catalog structure, and the conservative space policy. `stats_home`/`env_stats` report WAL, checkpoint, page, cleaner, lock, handle, and recovery-required counters. `backup_home`/`restore_home` implement close-required copy-and-verify semantics for manifest/page/log files. `salvage_home` is read-only and can fall back to WAL-only replay when the page file is damaged. Added operational tests, examples, and docs in `tests/verify_test.nu`, `tests/backup_restore_test.nu`, `tests/salvage_test.nu`, `tests/stats_test.nu`, `examples/verify.nu`, `examples/backup_restore.nu`, `docs/operations.md`, and `docs/troubleshooting.md`.
 
 - [ ] **Unit 8: Performance Baselines, Compatibility Policy, and Production Release Gate**
 

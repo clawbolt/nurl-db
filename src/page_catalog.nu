@@ -9,7 +9,7 @@ $ `nurl-db/src/log.nu`
 $ `nurl-db/src/page_alloc.nu`
 $ `nurl-db/src/page_btree.nu`
 
-: PageCatalogDb {
+pub : PageCatalogDb {
     i db_id
     String name
     PageBtree tree
@@ -23,11 +23,28 @@ $ `nurl-db/src/page_btree.nu`
     ( Vec PageCatalogDb ) dbs
 }
 
-: PageCatalog { s ctl }
+pub : PageCatalog { s ctl }
+
+pub : PageCatalogKv {
+    i db_id
+    String db_name
+    ( Vec u ) key
+    ( Vec u ) value
+}
 
 @ __page_catalog_db_free PageCatalogDb db → v {
     ( string_free . db name )
     ( page_btree_free . db tree )
+}
+
+pub @ page_catalog_kv_free PageCatalogKv kv → v {
+    ( string_free . kv db_name )
+    ( vec_free [u] . kv key )
+    ( vec_free [u] . kv value )
+}
+
+pub @ page_catalog_entries_free ( Vec PageCatalogKv ) entries → v {
+    ( vec_free_with [PageCatalogKv] entries \ PageCatalogKv kv → v { ( page_catalog_kv_free kv ) } )
 }
 
 @ __page_catalog_magic_push ( Vec u ) out → v {
@@ -47,12 +64,12 @@ $ `nurl-db/src/page_btree.nu`
     ^ T
 }
 
-@ page_catalog_checkpoint_version → i { ^ 1 }
-@ page_catalog_rootmap_checkpoint_version → i { ^ 2 }
-@ page_catalog_rootmap_global_checkpoint_version → i { ^ 3 }
-@ page_catalog_rootmap_freelist_checkpoint_version → i { ^ 4 }
+pub @ page_catalog_checkpoint_version → i { ^ 1 }
+pub @ page_catalog_rootmap_checkpoint_version → i { ^ 2 }
+pub @ page_catalog_rootmap_global_checkpoint_version → i { ^ 3 }
+pub @ page_catalog_rootmap_freelist_checkpoint_version → i { ^ 4 }
 
-@ page_catalog_payload_version ( Vec u ) payload → !i NurlDbErr {
+pub @ page_catalog_payload_version ( Vec u ) payload → !i NurlDbErr {
     ? ! ( __page_catalog_magic_ok payload ) {
         ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadMagic } }
     } {}
@@ -63,7 +80,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_new i page_size → !PageCatalog NurlDbErr {
+pub @ page_catalog_new i page_size → !PageCatalog NurlDbErr {
     : *PageCatalogState st # *PageCatalogState ( nurl_alloc Z PageCatalogState )
     = . st page_size page_size
     = . st next_db_id 1
@@ -73,49 +90,109 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !PageCatalog NurlDbErr { T @ PageCatalog { # s st } }
 }
 
-@ page_catalog_free PageCatalog catalog → v {
+pub @ page_catalog_free PageCatalog catalog → v {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ( vec_free_with [PageCatalogDb] . st dbs \ PageCatalogDb db → v { ( __page_catalog_db_free db ) } )
     ( page_alloc_free . st allocator )
     ( nurl_free . catalog ctl )
 }
 
-@ page_catalog_db_count PageCatalog catalog → i {
+pub @ page_catalog_db_count PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ ( vec_len [PageCatalogDb] . st dbs )
 }
 
-@ page_catalog_free_page_count PageCatalog catalog → i {
+pub @ page_catalog_free_page_count PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ ( page_alloc_free_count . st allocator )
 }
 
-@ page_catalog_retired_page_count PageCatalog catalog → i {
+pub @ page_catalog_retired_page_count PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ ( page_alloc_retired_count . st allocator )
 }
 
-@ page_catalog_page_size PageCatalog catalog → i {
+pub @ page_catalog_record_count PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i total 0
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs k )
+        ?? got {
+            T db → = total + total ( page_btree_count . db tree )
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ total
+}
+
+pub @ page_catalog_page_count PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i total 0
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs k )
+        ?? got {
+            T db → = total + total ( page_btree_reachable_page_count . db tree )
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ total
+}
+
+pub @ page_catalog_dirty_page_count PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i total 0
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs k )
+        ?? got {
+            T db → = total + total ( page_cache_dirty_count ( page_btree_cache . db tree ) )
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ total
+}
+
+pub @ page_catalog_overflow_page_count PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i total 0
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs k )
+        ?? got {
+            T db → = total + total ( page_btree_overflow_page_count . db tree )
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ total
+}
+
+pub @ page_catalog_page_size PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ . st page_size
 }
 
-@ page_catalog_next_page_id PageCatalog catalog → i {
+pub @ page_catalog_next_page_id PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ ( page_alloc_next_id . st allocator )
 }
 
-@ page_catalog_next_db_id PageCatalog catalog → i {
+pub @ page_catalog_next_db_id PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ . st next_db_id
 }
 
-@ page_catalog_next_txn_id PageCatalog catalog → i {
+pub @ page_catalog_next_txn_id PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ . st next_txn_id
 }
 
-@ page_catalog_set_next_txn_id PageCatalog catalog i wanted_next_txn_id → v {
+pub @ page_catalog_set_next_txn_id PageCatalog catalog i wanted_next_txn_id → v {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i current . st next_txn_id
     ? > wanted_next_txn_id current { = . st next_txn_id wanted_next_txn_id } {}
@@ -159,7 +236,7 @@ $ `nurl-db/src/page_btree.nu`
     ? >= db_id . st next_db_id { = . st next_db_id + db_id 1 } {}
 }
 
-@ page_catalog_db_name PageCatalog catalog i db_id → ?String {
+pub @ page_catalog_db_name PageCatalog catalog i db_id → ?String {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_id catalog db_id )
     ? < idx 0 { ^ @ ?String { F ( string_new ) } } {}
@@ -171,7 +248,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ ?String { F ( string_new ) }
 }
 
-@ page_catalog_database_id PageCatalog catalog s name → ?i {
+pub @ page_catalog_database_id PageCatalog catalog s name → ?i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_name catalog name )
     ? < idx 0 { ^ @ ?i { F 0 } } {}
@@ -183,7 +260,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ ?i { F 0 }
 }
 
-@ page_catalog_ensure_db PageCatalog catalog i db_id s name → !v NurlDbErr {
+pub @ page_catalog_ensure_db PageCatalog catalog i db_id s name → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_id catalog db_id )
     ? >= idx 0 {
@@ -199,7 +276,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_create_db PageCatalog catalog s name → !i NurlDbErr {
+pub @ page_catalog_create_db PageCatalog catalog s name → !i NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i existing ( __page_catalog_find_name catalog name )
     ? >= existing 0 {
@@ -214,7 +291,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_tree PageCatalog catalog i db_id → ?PageBtree {
+pub @ page_catalog_tree PageCatalog catalog i db_id → ?PageBtree {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_id catalog db_id )
     ? < idx 0 { ^ @ ?PageBtree { F @ PageBtree { `0` } } } {}
@@ -226,7 +303,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ ?PageBtree { F @ PageBtree { `0` } }
 }
 
-@ page_catalog_put PageCatalog catalog i db_id ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+pub @ page_catalog_put PageCatalog catalog i db_id ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
         T tree → ^ ( page_btree_put tree key value )
@@ -234,7 +311,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_delete PageCatalog catalog i db_id ( Vec u ) key → !b NurlDbErr {
+pub @ page_catalog_delete PageCatalog catalog i db_id ( Vec u ) key → !b NurlDbErr {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
         T tree → ^ ( page_btree_delete tree key )
@@ -242,7 +319,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_get PageCatalog catalog i db_id ( Vec u ) key → ?( Vec u ) {
+pub @ page_catalog_get PageCatalog catalog i db_id ( Vec u ) key → ?( Vec u ) {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
         T tree → ^ ( page_btree_get tree key )
@@ -251,7 +328,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ ?( Vec u ) { F ( vec_new [u] ) }
 }
 
-@ page_catalog_count PageCatalog catalog i db_id → i {
+pub @ page_catalog_count PageCatalog catalog i db_id → i {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
         T tree → ^ ( page_btree_count tree )
@@ -260,7 +337,49 @@ $ `nurl-db/src/page_btree.nu`
     ^ 0
 }
 
-@ page_catalog_verify PageCatalog catalog → !v NurlDbErr {
+pub @ page_catalog_entries_snapshot PageCatalog catalog → !( Vec PageCatalogKv ) NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ( Vec PageCatalogKv ) out ( vec_new [PageCatalogKv] )
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb db_opt ( vec_get [PageCatalogDb] . st dbs k )
+        ?? db_opt {
+            T db → {
+                : !( Vec PageBtreeEntry ) NurlDbErr entries_r ( page_btree_entries_snapshot . db tree )
+                ?? entries_r {
+                    F e → {
+                        ( page_catalog_entries_free out )
+                        ^ @ !( Vec PageCatalogKv ) NurlDbErr { F e }
+                    }
+                    T entries → {
+                        : ~ i j 0
+                        ~ < j ( vec_len [PageBtreeEntry] entries ) {
+                            : ?PageBtreeEntry entry_opt ( vec_get [PageBtreeEntry] entries j )
+                            ?? entry_opt {
+                                T entry → {
+                                    ( vec_push [PageCatalogKv] out @ PageCatalogKv {
+                                        . db db_id
+                                        ( string_from ( string_data . db name ) )
+                                        ( bytes_clone . entry key )
+                                        ( bytes_clone . entry value )
+                                    } )
+                                }
+                                F _ → {}
+                            }
+                            = j + j 1
+                        }
+                        ( __page_btree_entries_free entries )
+                    }
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !( Vec PageCatalogKv ) NurlDbErr { T out }
+}
+
+pub @ page_catalog_verify PageCatalog catalog → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : ( Vec i ) seen_pages ( vec_new [i] )
     : i db_count ( vec_len [PageCatalogDb] . st dbs )
@@ -302,7 +421,27 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
-@ page_catalog_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
+pub @ page_catalog_verify_space_policy PageCatalog catalog → !v NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i k 0
+    ~ < k ( vec_len [PageCatalogDb] . st dbs ) {
+        : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs k )
+        ?? got {
+            T db → {
+                : !v NurlDbErr policy_r ( page_btree_verify_space_policy . db tree )
+                ?? policy_r {
+                    F e → ^ @ !v NurlDbErr { F e }
+                    T _ → {}
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+pub @ page_catalog_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : ( Vec u ) out ( vec_with_cap [u] 256 )
     ( __page_catalog_magic_push out )
@@ -359,7 +498,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !( Vec u ) NurlDbErr { T out }
 }
 
-@ page_catalog_rootmap_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
+pub @ page_catalog_rootmap_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : ( Vec u ) out ( vec_with_cap [u] 256 )
     ( __page_catalog_magic_push out )
@@ -404,7 +543,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !( Vec u ) NurlDbErr { T out }
 }
 
-@ page_catalog_flush_dirty PageCatalog catalog PageFile pf → !i NurlDbErr {
+pub @ page_catalog_flush_dirty PageCatalog catalog PageFile pf → !i NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i db_count ( vec_len [PageCatalogDb] . st dbs )
     : ~ i flushed 0
@@ -426,7 +565,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !i NurlDbErr { T flushed }
 }
 
-@ page_catalog_load_payload PageCatalog catalog ( Vec u ) payload → !v NurlDbErr {
+pub @ page_catalog_load_payload PageCatalog catalog ( Vec u ) payload → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ? ! ( __page_catalog_magic_ok payload ) {
         ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadMagic } }
@@ -519,7 +658,7 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
-@ page_catalog_load_payload_home PageCatalog catalog ( Vec u ) payload s home i checkpoint_lsn → !v NurlDbErr {
+pub @ page_catalog_load_payload_home PageCatalog catalog ( Vec u ) payload s home i checkpoint_lsn → !v NurlDbErr {
     : !i NurlDbErr version_r ( page_catalog_payload_version payload )
     : ~ i checkpoint_version 0
     ?? version_r {
@@ -676,7 +815,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_checkpoint PageCatalog catalog LogManager log → !i NurlDbErr {
+pub @ page_catalog_checkpoint PageCatalog catalog LogManager log → !i NurlDbErr {
     : !( Vec u ) NurlDbErr payload_r ( page_catalog_payload catalog )
     ?? payload_r {
         F e → ^ @ !i NurlDbErr { F e }
@@ -697,7 +836,7 @@ $ `nurl-db/src/page_btree.nu`
     }
 }
 
-@ page_catalog_checkpoint_home PageCatalog catalog LogManager log s home → !i NurlDbErr {
+pub @ page_catalog_checkpoint_home PageCatalog catalog LogManager log s home → !i NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : PageAllocator allocator . st allocator
     : i db_count ( vec_len [PageCatalogDb] . st dbs )

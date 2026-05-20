@@ -154,6 +154,10 @@ $ `nurl-db/src/cleaner.nu`
     } {}
 }
 
+@ env_home_is_open s home → b {
+    ^ >= ( __env_registry_find home ) 0
+}
+
 @ env_owner_lock_none → EnvOwnerLock {
     ^ @ EnvOwnerLock { ( string_new ) F }
 }

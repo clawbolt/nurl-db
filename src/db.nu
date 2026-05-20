@@ -20,3 +20,7 @@ $ `nurl-db/src/env.nu`
 $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/cursor.nu`
 $ `nurl-db/src/bind.nu`
+$ `nurl-db/src/stats.nu`
+$ `nurl-db/src/verify.nu`
+$ `nurl-db/src/backup.nu`
+$ `nurl-db/src/salvage.nu`
