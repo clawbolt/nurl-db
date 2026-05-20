@@ -25,7 +25,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 
 - cleaner-driven space compaction, numeric space-amplification targets, and performance bounds
 - first-class operational verify wired through the environment API
-- broader read/cursor isolation coverage beyond the current snapshot-cursor and commit-failure cleanup checks
+- broader read/cursor isolation coverage beyond the current snapshot-cursor, commit-failure cleanup, and no-wait writer-gate checks
 - record/page cleaner and space reuse
 - verify, backup, salvage, stats, and compatibility tooling
 - deterministic fault matrix expansion, randomized crash testing, fuzzing, and soak gates

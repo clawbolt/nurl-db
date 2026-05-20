@@ -465,6 +465,74 @@ $ `nurl-db/src/cleaner.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ __int_vec_contains ( Vec i ) values i needle → b {
+    : i n ( vec_len [i] values )
+    : ~ i k 0
+    ~ < k n {
+        : ?i got ( vec_get [i] values k )
+        ?? got {
+            T value → ? == value needle { ^ T } {}
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ F
+}
+
+@ __page_writer_gates_exit *EnvState st ( Vec i ) db_ids → v {
+    : i n ( vec_len [i] db_ids )
+    : ~ i k 0
+    ~ < k n {
+        : ?i got ( vec_get [i] db_ids k )
+        ?? got {
+            T db_id → {
+                : ?PageBtree tree_opt ( page_catalog_tree . st page_catalog db_id )
+                ?? tree_opt {
+                    T tree → ( page_cache_writer_exit ( page_btree_cache tree ) )
+                    F _ → {}
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+}
+
+@ __page_writer_gates_enter *EnvState st ( Vec TxnWrite ) writes ( Vec i ) acquired_db_ids → !v NurlDbErr {
+    ? ! ( engine_is_page_v2 . . st config engine ) { ^ @ !v NurlDbErr { T 0 } } {}
+    : i n ( vec_len [TxnWrite] writes )
+    : ~ i k 0
+    ~ < k n {
+        : ?TxnWrite got ( vec_get [TxnWrite] writes k )
+        ?? got {
+            T w → {
+                ? ! ( __int_vec_contains acquired_db_ids . w db_id ) {
+                    : ?PageBtree tree_opt ( page_catalog_tree . st page_catalog . w db_id )
+                    ?? tree_opt {
+                        T tree → {
+                            : !v NurlDbErr gate_r ( page_cache_writer_enter ( page_btree_cache tree ) )
+                            ?? gate_r {
+                                T _ → ( vec_push [i] acquired_db_ids . w db_id )
+                                F e → {
+                                    ( __page_writer_gates_exit st acquired_db_ids )
+                                    ^ @ !v NurlDbErr { F e }
+                                }
+                            }
+                        }
+                        F _ → {
+                            ( __page_writer_gates_exit st acquired_db_ids )
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                        }
+                    }
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ __checkpoint_payload *EnvState st → !( Vec u ) NurlDbErr {
     : i db_count ( vec_len [DbEntry] . st catalog )
     : ( Vec u ) out ( vec_with_cap [u] 128 )
@@ -1241,16 +1309,29 @@ $ `nurl-db/src/cleaner.nu`
     : *TransactionState txs ( __txn_state tx )
     ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
     : *EnvState env # *EnvState . txs env
+    : ( Vec i ) page_write_gates ( vec_new [i] )
+    : !v NurlDbErr gate_r ( __page_writer_gates_enter env . txs writes page_write_gates )
+    ?? gate_r {
+        F e → {
+            ( vec_free [i] page_write_gates )
+            ^ @ !v NurlDbErr { F e }
+        }
+        T _ → {}
+    }
     : ( Vec u ) empty ( format_payload_empty )
     : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_commit ) . txs id 0 empty )
     ( vec_free [u] empty )
     ?? append_r {
         F e → {
+            ( __page_writer_gates_exit env page_write_gates )
+            ( vec_free [i] page_write_gates )
             ( __txn_close_after_storage_failure env txs )
             ^ @ !v NurlDbErr { F e }
         }
         T _ → {
             : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
+            ( __page_writer_gates_exit env page_write_gates )
+            ( vec_free [i] page_write_gates )
             ( lock_release_txn . env locks . txs id )
             ( txn_writes_reset . txs writes )
             = . txs active F

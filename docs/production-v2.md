@@ -9,7 +9,7 @@
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
 - If appending the commit record fails, the transaction is marked closed, its private write set is discarded, and its locks are released without applying those writes to the visible tree.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
-- Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
+- Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree. A live public cursor holds a read slot, so public `PageV2` commits fail with `DbLockConflict` rather than modifying page-cache state under that cursor.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
@@ -37,8 +37,9 @@ The owner lock enforces single-owner exclusion. It is not a multi-process shared
 The first v2 isolation model is deliberately conservative:
 
 - no MVCC
-- no reader/writer overlap during page-cache writes
+- no reader/writer overlap during public page-cache writes
 - deterministic no-wait record locks for transaction conflicts
+- deterministic no-wait reader/writer conflicts while a snapshot cursor is live
 - read-your-writes inside explicit transactions
 - no full serializable claim yet
 
@@ -78,6 +79,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_catalog_verify_test.nu`
 - `tests/page_alloc_test.nu`
 - `tests/page_freelist_checkpoint_test.nu`
+- `tests/page_reader_stability_test.nu`
 - `tests/page_cursor_stability_test.nu`
 - `tests/page_txn_failure_test.nu`
 - `tests/page_structural_verify_test.nu`
