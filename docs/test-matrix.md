@@ -26,10 +26,12 @@ Coverage profile entry point:
 
 ```sh
 tests/run_coverage_matrix.sh
+NURL_DB_COVERAGE_PROFILE=extended tests/run_coverage_matrix.sh
 NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+NURL_DB_COVERAGE_PROFILE=soak tests/run_coverage_matrix.sh
 ```
 
-The coverage runner is the planned 50x gate. It uses ledger-backed case counts as matrix tests are added, with `docs/test-coverage-50x.md` as the canonical definition of counted cases and category floors.
+The coverage runner is the 50x gate. It uses ledger-backed case summaries from focused tests, runs crash/soak/benchmark phases by profile, and emits release floor lines defined in `docs/test-coverage-50x.md`.
 
 The seed lists are reproducible:
 
@@ -109,7 +111,18 @@ The operational corruption matrix adds damaged backup manifests, missing page fi
 
 `tests/run_soak.sh` compiles the randomized model test, simple crash worker, and crash-history worker once, then runs them across a configurable iteration count and seed corpus. The default is intentionally short enough for local use; release candidates should raise `NURL_DB_SOAK_ITERATIONS` and keep any failing seed/history tuple in the command output.
 
+`tests/run_soak.sh` also honors `NURL_DB_COVERAGE_PROFILE`. `extended` keeps the run short, `release` uses the curated seed/history files, and `soak` is the default standalone profile for longer local stress.
+
 Curated corpus files:
 
 - `tests/corpus/pagev2-seeds.txt`
 - `tests/corpus/pagev2-histories.txt`
+
+## Release Evidence
+
+For a limited-production recommendation, attach a completed `docs/release-evidence-template.md` with:
+
+- the final `coverage-floor` and `coverage-evidence` lines from release mode
+- exact crash and soak seed/history inputs
+- benchmark value cases and corpus sizes
+- known coverage holes and whether they block limited production, default promotion, or a broader future profile

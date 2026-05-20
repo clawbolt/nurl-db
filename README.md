@@ -24,6 +24,7 @@ Implemented:
 - Model-oracle, randomized operation, corruption-matrix, crash-safety, and soak harnesses for the `PageV2` hardening path
 - Operational `PageV2` helpers for verify, close-required backup/restore, read-only salvage export, and stats/diagnostics
 - Benchmark runner, compatibility policy, and release-gate documentation for the limited `PageV2` production candidate
+- A 50x logical-case coverage gate with release evidence templates for limited-production recommendations
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
@@ -70,6 +71,8 @@ Intentionally omitted for now:
 - `docs/benchmarks.md`: current benchmark command and local baseline
 - `docs/compatibility.md`: package-owned manifest/WAL/page/checkpoint compatibility rules
 - `docs/release-gates.md`: limited-production and default-engine candidate gates
+- `docs/test-coverage-50x.md`: logical-case coverage profile, category floors, and release coverage command
+- `docs/release-evidence-template.md`: evidence template for limited-production recommendations
 - `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
 - `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
@@ -173,6 +176,14 @@ Examples can be compiled with the same import-root convention used by `tests/run
 See `docs/operations.md` and `docs/troubleshooting.md` for procedures and failure handling.
 
 `tests/run_benchmarks.sh` records the current small-corpus benchmark baseline for put/get/update/delete/scan/transaction/checkpoint/recovery/verify/backup/restore. See `docs/benchmarks.md`.
+
+`tests/run_coverage_matrix.sh` is the coverage entry point. Normal development uses the fast profile; a limited-production recommendation must use the release profile and capture its evidence lines:
+
+```sh
+NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+```
+
+Passing that gate does not make `PageV2` the default engine.
 
 ## File Format
 

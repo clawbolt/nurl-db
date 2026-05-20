@@ -10,9 +10,38 @@ RUNTIME="$WORKSPACE/nurl-repo/stdlib/runtime.o"
 WORKDIR="$PKG_DIR/build/soak"
 IMPORT_ROOT="$PKG_DIR/build/import-root"
 CLANG="${CLANG:-clang}"
-ITERATIONS="${NURL_DB_SOAK_ITERATIONS:-3}"
-SEEDS="${NURL_DB_SOAK_SEEDS:-17 42 99 123 2026}"
-HISTORIES="${NURL_DB_SOAK_HISTORIES:-0 1 2 3}"
+PROFILE="${NURL_DB_COVERAGE_PROFILE:-soak}"
+
+case "$PROFILE" in
+    fast)
+        DEFAULT_ITERATIONS=1
+        DEFAULT_SEEDS="17"
+        DEFAULT_HISTORIES="0"
+        ;;
+    extended)
+        DEFAULT_ITERATIONS=1
+        DEFAULT_SEEDS="17 42 99 123 2026"
+        DEFAULT_HISTORIES="0 1 2 3"
+        ;;
+    release)
+        DEFAULT_ITERATIONS=3
+        DEFAULT_SEEDS="$(grep -v '^#' "$SCRIPT_DIR/corpus/pagev2-seeds.txt" | tr '\n' ' ')"
+        DEFAULT_HISTORIES="$(grep -v '^#' "$SCRIPT_DIR/corpus/pagev2-histories.txt" | awk '{print $1}' | tr '\n' ' ')"
+        ;;
+    soak)
+        DEFAULT_ITERATIONS=3
+        DEFAULT_SEEDS="17 42 99 123 2026"
+        DEFAULT_HISTORIES="0 1 2 3"
+        ;;
+    *)
+        echo "unknown coverage profile: $PROFILE" >&2
+        exit 2
+        ;;
+esac
+
+ITERATIONS="${NURL_DB_SOAK_ITERATIONS:-$DEFAULT_ITERATIONS}"
+SEEDS="${NURL_DB_SOAK_SEEDS:-$DEFAULT_SEEDS}"
+HISTORIES="${NURL_DB_SOAK_HISTORIES:-$DEFAULT_HISTORIES}"
 
 mkdir -p "$WORKDIR" "$IMPORT_ROOT"
 rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"

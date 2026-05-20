@@ -35,7 +35,23 @@ The release profile must also satisfy category floors. This prevents easy put/ge
 
 Use `tests/run_coverage_matrix.sh` as the coverage entry point. It uses `NURL_DB_COVERAGE_PROFILE` to choose `fast`, `extended`, `soak`, or `release`.
 
-The runner is intentionally staged. Early implementation units add the ledger and profile plumbing; later units expand the actual matrix families until the release profile satisfies the documented floor.
+The runner is intentionally staged. `fast` is for normal development, `extended` adds crash and short soak coverage, `soak` emphasizes replay histories, and `release` runs all phases plus the floor checks required by `docs/release-gates.md`.
+
+Release mode prints machine-readable evidence lines:
+
+```text
+coverage-floor profile=release name=total actual=4200 floor=4200 status=ok
+coverage-floor profile=release name=logical actual=1050 floor=1050 status=ok
+coverage-floor profile=release name=deterministic actual=840 floor=840 status=ok
+coverage-floor profile=release name=fault actual=630 floor=630 status=ok
+coverage-floor profile=release name=crash actual=630 floor=630 status=ok
+coverage-floor profile=release name=corruption actual=420 floor=420 status=ok
+coverage-floor profile=release name=ops actual=420 floor=420 status=ok
+coverage-floor profile=release name=regression actual=210 floor=210 status=ok
+coverage-evidence profile=release ...
+```
+
+If any total or category is below its floor, the release command exits nonzero. The optional `NURL_DB_COVERAGE_*` count variables exist so release automation can feed stricter measured totals into the same floor checker; the default release gate uses the documented minimum floors.
 
 ## Logical History Coverage
 
@@ -68,3 +84,16 @@ These cases count under the operations and corruption categories, depending on w
 The scale layer adds `tests/page_scale_matrix_test.nu`, which runs a larger correctness corpus through insert, point-get, ordered scan, update, delete, checkpoint, clean, verify, backup, restore, and reopen. `tests/page_boundary_values_test.nu` covers minimum/maximum key and value sizes plus production-profile rejection paths.
 
 `tests/run_benchmarks.sh` remains the benchmark evidence command and supports `NURL_DB_BENCH_VALUE_CASES` for running the same corpus across multiple value sizes.
+
+## Release Evidence
+
+Use `docs/release-evidence-template.md` for any limited-production recommendation. The evidence must include:
+
+- exact command output for `NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh`
+- seed and history corpus files
+- benchmark corpus sizes and value cases
+- failing seed/history corpus status
+- review status for data integrity, security, and performance
+- known exclusions and their impact
+
+Passing this 50x gate does not promote `PageV2` to the default engine and does not expand the supported profile beyond the current single-owner ordered KV bounds.

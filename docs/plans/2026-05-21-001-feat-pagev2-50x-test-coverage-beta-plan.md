@@ -475,7 +475,7 @@ flowchart LR
 - `tests/run_benchmarks.sh` contributes release-profile cases and emits benchmark dimensions.
 - Docs state observed baseline corpus sizes and no longer rely on toy examples for release evidence.
 
-- [ ] **Unit 8: Release Gate Integration and Documentation**
+- [x] **Unit 8: Release Gate Integration and Documentation**
 
 **Goal:** Make the expanded coverage part of the PageV2 release decision rather than a separate optional experiment.
 

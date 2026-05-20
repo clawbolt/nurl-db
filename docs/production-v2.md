@@ -63,6 +63,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no multi-process shared access protocol
 - no record-level cleaner or production space-amplification claim; current cleaning is conservative WAL-file retirement plus checkpoint-safe page-id reuse
 - no performance claim for large or GB-scale databases
+- no claim that the 50x coverage gate expands the supported profile or promotes `PageV2` to the default engine
 
 ## Verification
 
@@ -78,6 +79,8 @@ Release and performance docs:
 - `docs/benchmarks.md`: benchmark command, local baseline, and limited workload bounds
 - `docs/compatibility.md`: manifest/WAL/page/checkpoint compatibility policy
 - `docs/release-gates.md`: limited-production and default-engine candidate gates
+- `docs/test-coverage-50x.md`: 50x logical-case coverage profile and category floors
+- `docs/release-evidence-template.md`: evidence template for any limited-production recommendation
 
 Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slice is covered by:
 
@@ -131,3 +134,11 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/run_soak.sh`
 
 `tests/run_crash_safety.sh` is intentionally separate from the fast suite. It compiles `tests/crash_worker.nu` and runs a reproducible seed corpus to verify that durable committed data survives reopen while uncommitted writes stay absent. `tests/run_soak.sh` adds a configurable randomized model/worker loop for longer local or release-candidate runs. The current matrix is documented in `docs/test-matrix.md`.
+
+Release-candidate evidence should be gathered through:
+
+```sh
+NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+```
+
+That command is a release gate for the current limited profile only. It does not make `PageV2` a default-engine candidate.
