@@ -36,6 +36,9 @@ $ `nurl-db/src/cleaner.nu`
     LockTable locks
     i next_db_id
     i next_txn_id
+    i open_databases
+    i open_transactions
+    i open_cursors
 }
 
 : Environment { s ctl }
@@ -630,6 +633,8 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __database_new s env_ctl i id s name → Database {
+    : *EnvState env # *EnvState env_ctl
+    = . env open_databases + . env open_databases 1
     : *DatabaseState db # *DatabaseState ( nurl_alloc Z DatabaseState )
     = . db env env_ctl
     = . db id id
@@ -661,6 +666,9 @@ $ `nurl-db/src/cleaner.nu`
                     = . st locks ( lock_table_new )
                     = . st next_db_id 1
                     = . st next_txn_id 1
+                    = . st open_databases 0
+                    = . st open_transactions 0
+                    = . st open_cursors 0
                     : !v NurlDbErr replay_r ( __catalog_replay st )
                     ?? replay_r {
                         T _ → ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
@@ -683,6 +691,9 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_close Environment env → !v NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    ? | > . st open_databases 0 | > . st open_transactions 0 > . st open_cursors 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbHandleOpen } }
+    } {}
     : !v NurlDbErr close_r ( log_close . st log )
     ?? close_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -765,8 +776,29 @@ $ `nurl-db/src/cleaner.nu`
 
 @ database_free Database db → v {
     : *DatabaseState st # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . st env
+    ? > . env open_databases 0 {
+        = . env open_databases - . env open_databases 1
+    } {}
     ( string_free . st name )
     ( nurl_free . db ctl )
+}
+
+@ __database_env_ctl Database db → s {
+    : *DatabaseState st # *DatabaseState . db ctl
+    ^ . st env
+}
+
+@ __env_cursor_opened s env_ctl → v {
+    : *EnvState env # *EnvState env_ctl
+    = . env open_cursors + . env open_cursors 1
+}
+
+@ __env_cursor_closed s env_ctl → v {
+    : *EnvState env # *EnvState env_ctl
+    ? > . env open_cursors 0 {
+        = . env open_cursors - . env open_cursors 1
+    } {}
 }
 
 @ __database_tree Database db → ?Tree {
@@ -790,6 +822,7 @@ $ `nurl-db/src/cleaner.nu`
             = . tx id txn_id
             = . tx active T
             = . tx writes ( vec_new [TxnWrite] )
+            = . st open_transactions + . st open_transactions 1
             ^ @ !Transaction NurlDbErr { T @ Transaction { # s tx } }
         }
     }
@@ -926,9 +959,12 @@ $ `nurl-db/src/cleaner.nu`
 
 @ transaction_free Transaction tx → v {
     : *TransactionState txs ( __txn_state tx )
+    : *EnvState env # *EnvState . txs env
     ? . txs active {
-        : *EnvState env # *EnvState . txs env
         ( lock_release_txn . env locks . txs id )
+    } {}
+    ? > . env open_transactions 0 {
+        = . env open_transactions - . env open_transactions 1
     } {}
     ( txn_writes_clear . txs writes )
     ( nurl_free . tx ctl )

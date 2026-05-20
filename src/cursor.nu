@@ -6,6 +6,7 @@ $ `nurl-db/src/tree.nu`
 
 : CursorState {
     Database db
+    s env
     i index
     b valid
 }
@@ -15,12 +16,16 @@ $ `nurl-db/src/tree.nu`
 @ cursor_open Database db → Cursor {
     : *CursorState st # *CursorState ( nurl_alloc Z CursorState )
     = . st db db
+    = . st env ( __database_env_ctl db )
     = . st index 0
     = . st valid F
+    ( __env_cursor_opened . st env )
     ^ @ Cursor { # s st }
 }
 
 @ cursor_free Cursor c → v {
+    : *CursorState st # *CursorState . c ctl
+    ( __env_cursor_closed . st env )
     ( nurl_free . c ctl )
 }
 

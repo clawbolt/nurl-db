@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "004"
 tags: [code-review, reliability, ownership, api]
@@ -73,7 +73,7 @@ dependencies: []
 
 ## Recommended Action
 
-To be filled during triage.
+Implemented Option 2. Environment state now tracks live database, transaction, and cursor handles. `env_close` returns `DbHandleOpen` while any child handle is still live, so it cannot free environment-owned state before child handles are released.
 
 ## Technical Details
 
@@ -90,10 +90,10 @@ Affected files:
 
 ## Acceptance Criteria
 
-- [ ] Using a database/transaction/cursor after `env_close` is rejected deterministically or made impossible.
-- [ ] `env_close` cannot free state while child handles can still dereference it.
-- [ ] Tests cover closing with live database and transaction/cursor handles.
-- [ ] README lifecycle docs match actual behavior.
+- [x] Using a database/transaction/cursor after `env_close` is rejected deterministically or made impossible.
+- [x] `env_close` cannot free state while child handles can still dereference it.
+- [x] Tests cover closing with live database and transaction/cursor handles.
+- [x] README lifecycle docs match actual behavior.
 
 ## Work Log
 
@@ -107,3 +107,18 @@ Affected files:
 
 **Learnings:**
 - Manual free APIs need either enforced lifecycle order or explicit unsafe status.
+
+### 2026-05-20 - Rejected Close With Live Child Handles
+
+**By:** Codex
+
+**Actions:**
+- Added `DbHandleOpen` and live child-handle counts to `EnvState`.
+- Registered database, transaction, and cursor handles on construction and decremented them on `database_free`, `transaction_free`, and `cursor_free`.
+- Updated `env_close` to reject close while child handles remain live.
+- Added `tests/lifecycle_test.nu` covering live database, transaction, and cursor handles.
+- Documented lifecycle order in `README.md` and `docs/architecture.md`.
+- Ran `tests/run_tests.sh`, the same test runner from `/tmp`, examples, and `git diff --check`.
+
+**Learnings:**
+- Rejecting close keeps ownership simple and avoids delaying `EnvState` freeing with a larger reference-counted handle model.

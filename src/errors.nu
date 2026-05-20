@@ -15,6 +15,7 @@
     DbLockConflict
     DbTxnClosed
     DbEnvOpen
+    DbHandleOpen
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -29,5 +30,6 @@
         DbLockConflict → `lock conflict`
         DbTxnClosed → `transaction closed`
         DbEnvOpen → `environment already open`
+        DbHandleOpen → `child handle still open`
     }
 }
