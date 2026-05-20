@@ -345,7 +345,7 @@ flowchart LR
 - Release coverage reports fault cases by fault point, lifecycle phase, and expected class.
 - Any unexpected error class fails the matrix even if no data was lost.
 
-- [ ] **Unit 5: Crash, Soak, and Replay Corpus Expansion**
+- [x] **Unit 5: Crash, Soak, and Replay Corpus Expansion**
 
 **Goal:** Turn crash/reopen and soak coverage into a large reproducible corpus rather than a small seed smoke test.
 

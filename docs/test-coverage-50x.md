@@ -50,3 +50,9 @@ The deterministic layer covers public API behavior, B+tree structural shapes, cu
 The fault layer now has two matrix families. `tests/page_fault_matrix_test.nu` exercises concrete durable-boundary fault points such as WAL append/sync, checkpoint append/sync, page write/sync, and backup interruption, then reopens when state could have crossed a durability boundary. `tests/page_durability_class_matrix_test.nu` groups the same risk surface by terminal class: committed-visible, no durable change, durability ambiguous, recovery required, lock conflict, recoverable tail, and hard corruption.
 
 These cases count under the fault category. A case only counts when it asserts both the error class and the durable or visible state that follows.
+
+## Crash And Replay Corpus
+
+The crash/replay layer uses `tests/page_crash_histories.nu` as the shared history definition and `tests/page_crash_history_worker.nu` as the scriptable worker. The curated corpus lives in `tests/corpus/pagev2-seeds.txt` and `tests/corpus/pagev2-histories.txt`.
+
+`tests/page_replay_corpus_test.nu` runs a small deterministic subset in the fast suite and records crash-category cases. `tests/run_crash_safety.sh` and `tests/run_soak.sh` run the same histories across profile-selected seeds so a failing release run can be replayed by seed and history id.

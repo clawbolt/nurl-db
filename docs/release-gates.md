@@ -21,8 +21,8 @@ Required gates:
 | --- | --- | --- |
 | Fast deterministic suite | `tests/run_tests.sh` | Required for every candidate |
 | Import-root independence | run `tests/run_tests.sh` from `/tmp` | Required for every candidate |
-| Crash-safety seed corpus | `tests/run_crash_safety.sh` | Required for every candidate |
-| Randomized soak | `tests/run_soak.sh` | Required for every candidate |
+| Crash-safety seed/history corpus | `tests/run_crash_safety.sh` with `tests/corpus/pagev2-seeds.txt` and `tests/corpus/pagev2-histories.txt` for release profile | Required for every candidate |
+| Randomized soak and replay histories | `tests/run_soak.sh` | Required for every candidate |
 | Benchmark baseline | `tests/run_benchmarks.sh` | Required for every candidate |
 | 50x coverage profile | `NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh` | Required after the 50x coverage plan lands |
 | Verify/backup/restore | `tests/verify_test.nu`, `tests/backup_restore_test.nu`, examples | Required for every candidate |

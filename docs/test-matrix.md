@@ -93,4 +93,11 @@ Future salvage tooling belongs to Unit 7; Unit 6 only classifies these failures 
 
 `tests/crash_worker.nu` accepts a numeric seed and returns a nonzero exit code if durable committed data is missing or uncommitted transaction data appears after reopen. `tests/run_crash_safety.sh` runs the default seed corpus and prints each seed before execution.
 
-`tests/run_soak.sh` compiles the randomized model test and crash worker once, then runs both across a configurable iteration count and seed corpus. The default is intentionally short enough for local use; release candidates should raise `NURL_DB_SOAK_ITERATIONS` and keep any failing seed in the command output.
+`tests/page_crash_history_worker.nu` adds named replay histories for durable/pending state, transaction/checkpoint state, clean-heavy log retention, and multi-database root-map ownership. `tests/page_replay_corpus_test.nu` runs a fast deterministic subset and records crash-category case counts through the shared ledger.
+
+`tests/run_soak.sh` compiles the randomized model test, simple crash worker, and crash-history worker once, then runs them across a configurable iteration count and seed corpus. The default is intentionally short enough for local use; release candidates should raise `NURL_DB_SOAK_ITERATIONS` and keep any failing seed/history tuple in the command output.
+
+Curated corpus files:
+
+- `tests/corpus/pagev2-seeds.txt`
+- `tests/corpus/pagev2-histories.txt`

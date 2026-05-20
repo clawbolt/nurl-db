@@ -12,6 +12,7 @@ IMPORT_ROOT="$PKG_DIR/build/import-root"
 CLANG="${CLANG:-clang}"
 ITERATIONS="${NURL_DB_SOAK_ITERATIONS:-3}"
 SEEDS="${NURL_DB_SOAK_SEEDS:-17 42 99 123 2026}"
+HISTORIES="${NURL_DB_SOAK_HISTORIES:-0 1 2 3}"
 
 mkdir -p "$WORKDIR" "$IMPORT_ROOT"
 rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"
@@ -31,6 +32,7 @@ compile_test() {
 
 random_bin="$(compile_test "nurl-db/tests/page_randomized_ops_test.nu" "page_randomized_ops_test")"
 crash_bin="$(compile_test "nurl-db/tests/crash_worker.nu" "crash_worker")"
+history_bin="$(compile_test "nurl-db/tests/page_crash_history_worker.nu" "page_crash_history_worker")"
 
 iter=0
 while [[ "$iter" -lt "$ITERATIONS" ]]; do
@@ -40,6 +42,11 @@ while [[ "$iter" -lt "$ITERATIONS" ]]; do
         ( cd "$IMPORT_ROOT" && "$random_bin" "$derived" )
         echo "soak iteration=$iter seed=$derived crash"
         ( cd "$IMPORT_ROOT" && "$crash_bin" "$derived" )
+        for history in $HISTORIES; do
+            history_seed=$((derived + history * 101))
+            echo "soak iteration=$iter seed=$history_seed history=$history crash-history"
+            ( cd "$IMPORT_ROOT" && "$history_bin" "$history_seed" "$history" )
+        done
     done
     iter=$((iter + 1))
 done
