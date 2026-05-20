@@ -124,7 +124,7 @@ Only one live `Environment` may be open for a home directory inside the current 
 
 Production mode also creates an environment-owner lock directory. That lock is for single-owner exclusion only; it does not make multi-process shared access supported.
 
-Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`.
+Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`. If a `PageV2` commit record is already visible in WAL but live tree application fails, `transaction_commit` returns `DbRecoveryRequired`; close the environment and reopen it so recovery can replay the committed record from the log.
 
 ## Running
 

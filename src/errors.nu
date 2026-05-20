@@ -23,6 +23,7 @@
     DbProductionProfile
     DbManifestMismatch
     DbDurabilityAmbiguous
+    DbRecoveryRequired
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -45,6 +46,7 @@
         DbProductionProfile → `unsupported production profile`
         DbManifestMismatch → `environment manifest mismatch`
         DbDurabilityAmbiguous → `durability ambiguous`
+        DbRecoveryRequired → `recovery required`
     }
 }
 
@@ -67,6 +69,7 @@
 @ fault_tail_truncate → i { ^ 8 }
 @ fault_close → i { ^ 9 }
 @ fault_page_flush → i { ^ 10 }
+@ fault_commit_apply → i { ^ 11 }
 
 @ fault_reset → v {
     = __fault_point ( fault_none )

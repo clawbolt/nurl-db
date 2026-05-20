@@ -9,6 +9,7 @@
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
 - If appending the commit record fails, the transaction is marked closed, its private write set is discarded, and its locks are released without applying those writes to the visible tree.
 - If the commit record append succeeds but the following sync fails, `transaction_commit` returns `DbDurabilityAmbiguous`: the transaction is closed and applied to the live tree because recovery can observe the commit record, but the caller did not receive a durable-success promise for a power-loss model.
+- If the commit record is visible in WAL but applying the committed write set to the live `PageV2` tree fails, `transaction_commit` returns `DbRecoveryRequired`. The transaction is closed, locks are released, further mutating API calls are rejected, and the environment should be closed and reopened so WAL recovery becomes the authority.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree. A live public cursor holds a read slot, so public `PageV2` commits fail with `DbLockConflict` rather than modifying page-cache state under that cursor.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
@@ -21,7 +22,7 @@
 - `WriteNoSync`: records are appended but not forced through `fsync` on every write. Process restart may recover more than a power-loss model would guarantee.
 - `NoSync`: fastest and weakest mode. It is useful for tests and experiments, not durable-commit promises.
 
-Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, ambiguous commit sync, failed checkpoint append, and failed page writes.
+Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, ambiguous commit sync, post-commit apply failure, failed checkpoint append, and failed page writes.
 
 `PageV2` checkpoints run catalog structural verification, flush dirty B+tree pages to `pages-v2.ndp`, then append a version `4` root-map checkpoint. The checkpoint payload publishes durable roots, the allocation frontier, and reusable page ids that were retired before the checkpoint boundary. A verification failure refuses to write the page file or append a checkpoint record. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` and `3` root maps remain readable only as compatibility bridges; version `2` derives the allocator frontier from per-database metadata and version `3` has no durable free-list payload.
 
@@ -82,6 +83,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_freelist_checkpoint_test.nu`
 - `tests/page_reader_stability_test.nu`
 - `tests/page_cursor_stability_test.nu`
+- `tests/page_txn_apply_failure_test.nu`
 - `tests/page_txn_failure_test.nu`
 - `tests/page_txn_sync_failure_test.nu`
 - `tests/page_structural_verify_test.nu`

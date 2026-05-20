@@ -46,6 +46,7 @@ $ `nurl-db/src/cleaner.nu`
     i open_databases
     i open_transactions
     i open_cursors
+    b recovery_required
     EnvOwnerLock owner_lock
 }
 
@@ -443,6 +444,9 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __apply_writes *EnvState st ( Vec TxnWrite ) writes → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_commit_apply ) ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
     : i n ( vec_len [TxnWrite] writes )
     : ~ i k 0
     ~ < k n {
@@ -463,6 +467,20 @@ $ `nurl-db/src/cleaner.nu`
         = k + k 1
     }
     ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __env_recovery_required *EnvState st → !v NurlDbErr {
+    ? . st recovery_required {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __txn_close_after_commit_apply_failure *EnvState env *TransactionState txs → v {
+    = . env recovery_required T
+    ( lock_release_txn . env locks . txs id )
+    ( txn_writes_reset . txs writes )
+    = . txs active F
 }
 
 @ __int_vec_contains ( Vec i ) values i needle → b {
@@ -993,6 +1011,7 @@ $ `nurl-db/src/cleaner.nu`
                     = . st open_databases 0
                     = . st open_transactions 0
                     = . st open_cursors 0
+                    = . st recovery_required F
                     = . st owner_lock owner_lock
                     ? ( engine_is_page_v2 . cfg engine ) {
                         = . st next_db_id ( page_catalog_next_db_id . st page_catalog )
@@ -1032,7 +1051,11 @@ $ `nurl-db/src/cleaner.nu`
         T _ → {
             : ~ b clean_ok T
             : ~ NurlDbErr clean_err @ NurlDbErr { DbIo }
-            ? . . st config production {
+            ? . st recovery_required {
+                = clean_ok F
+                = clean_err @ NurlDbErr { DbRecoveryRequired }
+            } {}
+            ? & . . st config production ! . st recovery_required {
                 : !v NurlDbErr clean_r ( manifest_write_state . st config `clean` )
                 ?? clean_r {
                     T _ → {}
@@ -1057,6 +1080,8 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_checkpoint Environment env → !i NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !i NurlDbErr { F e } T _ → {} }
     ? > ( lock_count . st locks ) 0 {
         ^ @ !i NurlDbErr { F @ NurlDbErr { DbLockConflict } }
     } {}
@@ -1097,6 +1122,8 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_open_database Environment env s name → !Database NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !Database NurlDbErr { F e } T _ → {} }
     ? ( engine_is_page_v2 . . st config engine ) {
         : ?i existing_id ( page_catalog_database_id . st page_catalog name )
         ?? existing_id {
@@ -1195,6 +1222,8 @@ $ `nurl-db/src/cleaner.nu`
 
 @ transaction_begin Environment env → !Transaction NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !Transaction NurlDbErr { F e } T _ → {} }
     : i txn_id . st next_txn_id
     : ( Vec u ) empty ( format_payload_empty )
     : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_txn_begin ) txn_id 0 empty )
@@ -1230,6 +1259,8 @@ $ `nurl-db/src/cleaner.nu`
     : *DatabaseState dbs # *DatabaseState . db ctl
     ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -1257,6 +1288,8 @@ $ `nurl-db/src/cleaner.nu`
     : *DatabaseState dbs # *DatabaseState . db ctl
     ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -1309,6 +1342,8 @@ $ `nurl-db/src/cleaner.nu`
     : *TransactionState txs ( __txn_state tx )
     ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : ( Vec i ) page_write_gates ( vec_new [i] )
     : !v NurlDbErr gate_r ( __page_writer_gates_enter env . txs writes page_write_gates )
     ?? gate_r {
@@ -1328,12 +1363,17 @@ $ `nurl-db/src/cleaner.nu`
                     : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
                     ( __page_writer_gates_exit env page_write_gates )
                     ( vec_free [i] page_write_gates )
-                    ( lock_release_txn . env locks . txs id )
-                    ( txn_writes_reset . txs writes )
-                    = . txs active F
                     ?? apply_r {
-                        F _ → ^ @ !v NurlDbErr { F e }
-                        T _ → ^ @ !v NurlDbErr { F e }
+                        F _ → {
+                            ( __txn_close_after_commit_apply_failure env txs )
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                        }
+                        T _ → {
+                            ( lock_release_txn . env locks . txs id )
+                            ( txn_writes_reset . txs writes )
+                            = . txs active F
+                            ^ @ !v NurlDbErr { F e }
+                        }
                     }
                 }
                 _ → {
@@ -1348,12 +1388,17 @@ $ `nurl-db/src/cleaner.nu`
             : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
             ( __page_writer_gates_exit env page_write_gates )
             ( vec_free [i] page_write_gates )
-            ( lock_release_txn . env locks . txs id )
-            ( txn_writes_reset . txs writes )
-            = . txs active F
             ?? apply_r {
-                F e → ^ @ !v NurlDbErr { F e }
-                T _ → ^ @ !v NurlDbErr { T 0 }
+                F _ → {
+                    ( __txn_close_after_commit_apply_failure env txs )
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                }
+                T _ → {
+                    ( lock_release_txn . env locks . txs id )
+                    ( txn_writes_reset . txs writes )
+                    = . txs active F
+                    ^ @ !v NurlDbErr { T 0 }
+                }
             }
         }
     }
