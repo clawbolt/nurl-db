@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p3
 issue_id: "005"
 tags: [code-review, simplicity, performance, recovery]
@@ -56,7 +56,7 @@ Recovery, cleaner utilization, and checkpoint-file lookup repeatedly rescan and 
 
 ## Recommended Action
 
-To be filled during triage.
+Implemented a focused combination of Option 1 and a small part of Option 2. `LogScanResult` now carries per-record file ids, encoded record lengths, and per-file sizes. Recovery and cleaner paths consume that metadata instead of rescanning files to locate checkpoints or recalculate obsolete bytes. `__catalog_replay` also splits latest-checkpoint lookup and checkpoint loading into helpers.
 
 ## Technical Details
 
@@ -72,10 +72,10 @@ Affected files:
 
 ## Acceptance Criteria
 
-- [ ] Checkpoint location is available without rereading every log file.
-- [ ] Cleaner obsolete-byte calculation does not rescan the same records repeatedly.
-- [ ] Replay logic is split into smaller helpers with equivalent tests.
-- [ ] Package test runner passes.
+- [x] Checkpoint location is available without rereading every log file.
+- [x] Cleaner obsolete-byte calculation does not rescan the same records repeatedly.
+- [x] Replay logic is split into smaller helpers with equivalent tests.
+- [x] Package test runner passes.
 
 ## Work Log
 
@@ -89,3 +89,19 @@ Affected files:
 
 **Learnings:**
 - A small scan metadata type would serve both performance and reviewability.
+
+### 2026-05-20 - Added Scan Metadata And Reused It In Maintenance
+
+**By:** Codex
+
+**Actions:**
+- Extended `LogScanResult` with per-record file ids, encoded record lengths, scanned file ids, and scanned file sizes.
+- Added `recovery_inspect_scan` so recovery can inspect an existing scan without rereading logs.
+- Updated cleaner utilization and retirement to derive file boundaries and byte totals from one scan-backed utilization pass.
+- Removed the old private per-file LSN rescan path.
+- Split checkpoint lookup/loading helpers out of `__catalog_replay`.
+- Documented scan-backed recovery/cleaner behavior in `docs/architecture.md`.
+- Ran `tests/run_tests.sh`, the same test runner from `/tmp`, examples, and `git diff --check`.
+
+**Learnings:**
+- Carrying lightweight metadata beside decoded records keeps cleaner decisions tied to the same facts recovery just validated.

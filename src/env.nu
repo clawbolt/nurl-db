@@ -439,6 +439,42 @@ $ `nurl-db/src/cleaner.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ __catalog_latest_checkpoint_index LogScanResult scan → i {
+    : i n ( vec_len [NdbRecord] . scan records )
+    : ~ i checkpoint_index -1
+    : ~ i k 0
+    ~ < k n {
+        : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
+        ?? got {
+            T rec → {
+                ? == . rec kind ( ndb_record_checkpoint ) {
+                    = checkpoint_index k
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ checkpoint_index
+}
+
+@ __catalog_load_checkpoint_at *EnvState st LogScanResult scan i checkpoint_index → !i NurlDbErr {
+    ? < checkpoint_index 0 {
+        ^ @ !i NurlDbErr { T 0 }
+    } {}
+    : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
+    ?? checkpoint_rec {
+        T rec → {
+            : !v NurlDbErr cp_r ( __checkpoint_load st . rec payload )
+            ?? cp_r {
+                F e → ^ @ !i NurlDbErr { F e }
+                T _ → ^ @ !i NurlDbErr { T . rec lsn }
+            }
+        }
+        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
+
 @ __catalog_replay *EnvState st → !v NurlDbErr {
     : !LogScanResult NurlDbErr scan_r ( log_scan_home ( string_data . . st config home ) )
     ?? scan_r {
@@ -446,39 +482,16 @@ $ `nurl-db/src/cleaner.nu`
         T scan → {
             : ( Vec ReplayTxn ) pending ( vec_new [ReplayTxn] )
             : i n ( vec_len [NdbRecord] . scan records )
+            : !i NurlDbErr checkpoint_r ( __catalog_load_checkpoint_at st scan ( __catalog_latest_checkpoint_index scan ) )
             : ~ i checkpoint_lsn 0
-            : ~ i checkpoint_index -1
-            : ~ i ck 0
-            ~ < ck n {
-                : ?NdbRecord ck_rec_opt ( vec_get [NdbRecord] . scan records ck )
-                ?? ck_rec_opt {
-                    T ck_rec → {
-                        ? == . ck_rec kind ( ndb_record_checkpoint ) {
-                            = checkpoint_lsn . ck_rec lsn
-                            = checkpoint_index ck
-                        } {}
-                    }
-                    F _ → {}
+            ?? checkpoint_r {
+                F e → {
+                    ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                    ( log_scan_result_free scan )
+                    ^ @ !v NurlDbErr { F e }
                 }
-                = ck + ck 1
+                T lsn → = checkpoint_lsn lsn
             }
-            ? >= checkpoint_index 0 {
-                : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
-                ?? checkpoint_rec {
-                    T rec → {
-                        : !v NurlDbErr cp_r ( __checkpoint_load st . rec payload )
-                        ?? cp_r {
-                            F e → {
-                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
-                                ( log_scan_result_free scan )
-                                ^ @ !v NurlDbErr { F e }
-                            }
-                            T _ → {}
-                        }
-                    }
-                    F _ → {}
-                }
-            } {}
             : ~ i k 0
             ~ < k n {
                 : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )

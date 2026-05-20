@@ -25,6 +25,10 @@ $ `nurl-db/src/format.nu`
 
 : LogScanResult {
     ( Vec NdbRecord ) records
+    ( Vec i ) record_files
+    ( Vec i ) record_lengths
+    ( Vec i ) file_ids
+    ( Vec i ) file_sizes
     i max_lsn
     i file_count
     i partial_tail
@@ -102,6 +106,7 @@ $ `nurl-db/src/format.nu`
 
 @ __scan_bytes ( Vec u ) data → !LogScanResult NurlDbErr {
     : ( Vec NdbRecord ) records ( vec_new [NdbRecord] )
+    : ( Vec i ) record_lengths ( vec_new [i] )
     : i n ( vec_len [u] data )
     : ~ i off 0
     : ~ i max_lsn 0
@@ -121,6 +126,7 @@ $ `nurl-db/src/format.nu`
                     T x → = payload_len # i x
                     F _ → {
                         ( vec_free_with [NdbRecord] records \ NdbRecord r → v { ( ndb_record_free r ) } )
+                        ( vec_free [i] record_lengths )
                         ^ @ !LogScanResult NurlDbErr { F @ NurlDbErr { DbBadFormat } }
                     }
                 }
@@ -136,10 +142,12 @@ $ `nurl-db/src/format.nu`
                         T rec → {
                             ? > . rec lsn max_lsn { = max_lsn . rec lsn } {}
                             ( vec_push [NdbRecord] records rec )
+                            ( vec_push [i] record_lengths total )
                             = off + off total
                         }
                         F e → {
                             ( vec_free_with [NdbRecord] records \ NdbRecord r → v { ( ndb_record_free r ) } )
+                            ( vec_free [i] record_lengths )
                             ^ @ !LogScanResult NurlDbErr { F e }
                         }
                     }
@@ -147,7 +155,34 @@ $ `nurl-db/src/format.nu`
             }
         }
     }
-    ^ @ !LogScanResult NurlDbErr { T @ LogScanResult { records max_lsn 0 partial_tail off 0 } }
+    ^ @ !LogScanResult NurlDbErr { T @ LogScanResult {
+        records
+        ( vec_new [i] )
+        record_lengths
+        ( vec_new [i] )
+        ( vec_new [i] )
+        max_lsn
+        0
+        partial_tail
+        off
+        0
+    } }
+}
+
+@ __log_scan_result_free_shallow LogScanResult r → v {
+    ( vec_free [NdbRecord] . r records )
+    ( vec_free [i] . r record_files )
+    ( vec_free [i] . r record_lengths )
+    ( vec_free [i] . r file_ids )
+    ( vec_free [i] . r file_sizes )
+}
+
+@ __log_scan_accum_free ( Vec NdbRecord ) records ( Vec i ) record_files ( Vec i ) record_lengths ( Vec i ) file_ids ( Vec i ) file_sizes → v {
+    ( vec_free_with [NdbRecord] records \ NdbRecord r → v { ( ndb_record_free r ) } )
+    ( vec_free [i] record_files )
+    ( vec_free [i] record_lengths )
+    ( vec_free [i] file_ids )
+    ( vec_free [i] file_sizes )
 }
 
 @ __collect_log_files s home → !( Vec String ) NurlDbErr {
@@ -185,6 +220,10 @@ $ `nurl-db/src/format.nu`
         F e → ^ @ !LogScanResult NurlDbErr { F e }
         T files → {
             : ( Vec NdbRecord ) all ( vec_new [NdbRecord] )
+            : ( Vec i ) all_record_files ( vec_new [i] )
+            : ( Vec i ) all_record_lengths ( vec_new [i] )
+            : ( Vec i ) file_ids ( vec_new [i] )
+            : ( Vec i ) file_sizes ( vec_new [i] )
             : ~ i max_lsn 0
             : ~ i partial_tail 0
             : ~ i valid_offset 0
@@ -195,9 +234,13 @@ $ `nurl-db/src/format.nu`
                 : ?String name_opt ( vec_get [String] files k )
                 ?? name_opt {
                     T name → {
+                        : ~ i file_id 0
                         : ?i file_id_opt ( log_file_id_from_name name )
                         ?? file_id_opt {
-                            T fid → { ? > fid highest_file_id { = highest_file_id fid } {} }
+                            T fid → {
+                                = file_id fid
+                                ? > fid highest_file_id { = highest_file_id fid } {}
+                            }
                             F _ → {}
                         }
                         : String path ( path_join home ( string_data name ) )
@@ -206,24 +249,27 @@ $ `nurl-db/src/format.nu`
                         ?? bytes_r {
                             F _ → {
                                 ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
-                                ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                ( __log_scan_accum_free all all_record_files all_record_lengths file_ids file_sizes )
                                 ^ @ !LogScanResult NurlDbErr { F ( __db_io ) }
                             }
                             T bytes → {
+                                : i file_size ( vec_len [u] bytes )
                                 : !LogScanResult NurlDbErr one_r ( __scan_bytes bytes )
                                 ( vec_free [u] bytes )
                                 ?? one_r {
                                     F e → {
                                         ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
-                                        ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                        ( __log_scan_accum_free all all_record_files all_record_lengths file_ids file_sizes )
                                         ^ @ !LogScanResult NurlDbErr { F e }
                                     }
                                     T one → {
+                                        ( vec_push [i] file_ids file_id )
+                                        ( vec_push [i] file_sizes file_size )
                                         ? == . one partial_tail 1 {
                                             ? < k - count 1 {
                                                 ( log_scan_result_free one )
                                                 ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
-                                                ( vec_free_with [NdbRecord] all \ NdbRecord r → v { ( ndb_record_free r ) } )
+                                                ( __log_scan_accum_free all all_record_files all_record_lengths file_ids file_sizes )
                                                 ^ @ !LogScanResult NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
                                             } {
                                                 = partial_tail 1
@@ -236,12 +282,27 @@ $ `nurl-db/src/format.nu`
                                         ~ < j nr {
                                             : ?NdbRecord ro ( vec_get [NdbRecord] . one records j )
                                             ?? ro {
-                                                T rec → ( vec_push [NdbRecord] all rec )
+                                                T rec → {
+                                                    : ?i len_opt ( vec_get [i] . one record_lengths j )
+                                                    ?? len_opt {
+                                                        T record_len → {
+                                                            ( vec_push [NdbRecord] all rec )
+                                                            ( vec_push [i] all_record_files file_id )
+                                                            ( vec_push [i] all_record_lengths record_len )
+                                                        }
+                                                        F _ → {
+                                                            ( log_scan_result_free one )
+                                                            ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
+                                                            ( __log_scan_accum_free all all_record_files all_record_lengths file_ids file_sizes )
+                                                            ^ @ !LogScanResult NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                                        }
+                                                    }
+                                                }
                                                 F _ → {}
                                             }
                                             = j + j 1
                                         }
-                                        ( vec_free [NdbRecord] . one records )
+                                        ( __log_scan_result_free_shallow one )
                                     }
                                 }
                             }
@@ -252,7 +313,18 @@ $ `nurl-db/src/format.nu`
                 = k + k 1
             }
             ( vec_free_with [String] files \ String s → v { ( string_free s ) } )
-            ^ @ !LogScanResult NurlDbErr { T @ LogScanResult { all max_lsn count partial_tail valid_offset highest_file_id } }
+            ^ @ !LogScanResult NurlDbErr { T @ LogScanResult {
+                all
+                all_record_files
+                all_record_lengths
+                file_ids
+                file_sizes
+                max_lsn
+                count
+                partial_tail
+                valid_offset
+                highest_file_id
+            } }
         }
     }
 }
@@ -312,101 +384,46 @@ $ `nurl-db/src/format.nu`
     }
 }
 
-@ __log_file_contains_lsn s home i file_id i target_lsn → !b NurlDbErr {
-    : String path ( log_file_path home file_id )
-    : !( Vec u ) IoErr bytes_r ( read_file_bytes ( string_data path ) )
-    ( string_free path )
-    ?? bytes_r {
-        F _ → ^ @ !b NurlDbErr { F ( __db_io ) }
-        T bytes → {
-            : i n ( vec_len [u] bytes )
-            : ~ i off 0
-            : ~ b found F
-            : ~ b going T
-            ~ going {
-                ? >= off n {
-                    = going F
-                } {
-                    ? < - n off ( ndb_header_len ) {
-                        = going F
-                    } {
-                        : ?u32 payload_len_opt ( bytes_read_u32_be bytes + off 32 )
-                        : ~ i payload_len 0
-                        ?? payload_len_opt {
-                            T x → = payload_len # i x
-                            F _ → {
-                                ( vec_free [u] bytes )
-                                ^ @ !b NurlDbErr { F @ NurlDbErr { DbBadFormat } }
-                            }
-                        }
-                        : i total + ( ndb_header_len ) payload_len
-                        ? > + off total n {
-                            = going F
-                        } {
-                            : ( Vec u ) rec_bytes ( bytes_slice bytes off + off total )
-                            : !NdbRecord NurlDbErr decoded ( format_decode_record rec_bytes )
-                            ( vec_free [u] rec_bytes )
-                            ?? decoded {
-                                T rec → {
-                                    ? == . rec lsn target_lsn {
-                                        = found T
-                                        = going F
-                                    } {}
-                                    ( ndb_record_free rec )
-                                    = off + off total
-                                }
-                                F e → {
-                                    ( vec_free [u] bytes )
-                                    ^ @ !b NurlDbErr { F e }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            ( vec_free [u] bytes )
-            ^ @ !b NurlDbErr { T found }
+@ log_record_file_for_lsn s home i target_lsn → !i NurlDbErr {
+    : !LogScanResult NurlDbErr scan_r ( log_scan_home home )
+    ?? scan_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T scan → {
+            : !i NurlDbErr file_r ( log_scan_record_file_for_lsn scan target_lsn )
+            ( log_scan_result_free scan )
+            ^ file_r
         }
     }
 }
 
-@ log_record_file_for_lsn s home i target_lsn → !i NurlDbErr {
-    : !( Vec i ) NurlDbErr ids_r ( log_list_file_ids home )
-    ?? ids_r {
-        F e → ^ @ !i NurlDbErr { F e }
-        T ids → {
-            : i n ( vec_len [i] ids )
-            : ~ i k 0
-            ~ < k n {
-                : ?i got ( vec_get [i] ids k )
-                ?? got {
-                    T file_id → {
-                        : !b NurlDbErr contains_r ( __log_file_contains_lsn home file_id target_lsn )
-                        ?? contains_r {
-                            F e → {
-                                ( vec_free [i] ids )
-                                ^ @ !i NurlDbErr { F e }
-                            }
-                            T yes → {
-                                ? yes {
-                                    ( vec_free [i] ids )
-                                    ^ @ !i NurlDbErr { T file_id }
-                                } {}
-                            }
-                        }
+@ log_scan_record_file_for_lsn LogScanResult scan i target_lsn → !i NurlDbErr {
+    : i n ( vec_len [NdbRecord] . scan records )
+    : ~ i k 0
+    ~ < k n {
+        : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
+        ?? got {
+            T rec → {
+                ? == . rec lsn target_lsn {
+                    : ?i file_opt ( vec_get [i] . scan record_files k )
+                    ?? file_opt {
+                        T file_id → ^ @ !i NurlDbErr { T file_id }
+                        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
                     }
-                    F _ → {}
-                }
-                = k + k 1
+                } {}
             }
-            ( vec_free [i] ids )
-            ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            F _ → {}
         }
+        = k + k 1
     }
+    ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
 }
 
 @ log_scan_result_free LogScanResult r → v {
     ( vec_free_with [NdbRecord] . r records \ NdbRecord rec → v { ( ndb_record_free rec ) } )
+    ( vec_free [i] . r record_files )
+    ( vec_free [i] . r record_lengths )
+    ( vec_free [i] . r file_ids )
+    ( vec_free [i] . r file_sizes )
 }
 
 @ log_open EnvConfig cfg → !LogManager NurlDbErr {
