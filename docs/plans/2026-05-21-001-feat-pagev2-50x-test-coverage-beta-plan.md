@@ -303,7 +303,7 @@ flowchart LR
 - Matrix tests report case counts by API, tree-shape, cursor, and transaction groups.
 - Existing focused regressions still pass and remain easy to debug.
 
-- [ ] **Unit 4: Fault Injection and Durability Classification Matrix**
+- [x] **Unit 4: Fault Injection and Durability Classification Matrix**
 
 **Goal:** Multiply deterministic fault coverage across all critical storage boundaries and assert the exact expected error/recovery class.
 

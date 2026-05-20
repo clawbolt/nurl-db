@@ -44,3 +44,9 @@ The logical coverage layer uses a small ordered-map oracle plus named history ma
 ## Deterministic Matrix Coverage
 
 The deterministic layer covers public API behavior, B+tree structural shapes, cursor movement, and transaction semantics. These tests count under the deterministic category in the case ledger and are intentionally separate from random histories so failures are easy to localize.
+
+## Fault Classification Coverage
+
+The fault layer now has two matrix families. `tests/page_fault_matrix_test.nu` exercises concrete durable-boundary fault points such as WAL append/sync, checkpoint append/sync, page write/sync, and backup interruption, then reopens when state could have crossed a durability boundary. `tests/page_durability_class_matrix_test.nu` groups the same risk surface by terminal class: committed-visible, no durable change, durability ambiguous, recovery required, lock conflict, recoverable tail, and hard corruption.
+
+These cases count under the fault category. A case only counts when it asserts both the error class and the durable or visible state that follows.

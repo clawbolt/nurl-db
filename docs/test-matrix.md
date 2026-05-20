@@ -56,7 +56,7 @@ NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak
 | `cleaner-delete` | `tests/page_log_archive_test.nu` |
 | `manifest-write` | `tests/fault_injection_test.nu` |
 | `lock-cleanup` | `tests/fault_injection_test.nu` |
-| `backup` | Reserved for Unit 7 when the backup API exists. |
+| `backup` | `tests/page_fault_matrix_test.nu` |
 
 ## Logical Correctness
 
@@ -72,6 +72,11 @@ NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak
 - `tests/page_btree_shape_matrix_test.nu` covers multi-level B+tree shape, update, delete, overflow, count, and structural verify cases.
 - `tests/page_cursor_matrix_test.nu` covers empty, first/next/prev/seek, and checkpoint cursor cases.
 - `tests/page_txn_matrix_test.nu` covers read-your-writes, pre-commit visibility, lock conflict, cross-database writes, commit, and abort cases.
+
+## Fault And Durability Matrices
+
+- `tests/page_fault_matrix_test.nu` covers WAL append/sync, commit apply, checkpoint append/sync, page write/sync, and backup interruption with post-fault reopen assertions where applicable.
+- `tests/page_durability_class_matrix_test.nu` covers the expected terminal classes: committed-visible, no durable change, durability ambiguous, recovery required, lock conflict, recoverable tail, and hard corruption.
 
 ## Corruption Classes
 
