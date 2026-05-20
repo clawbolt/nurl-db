@@ -66,6 +66,13 @@ NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak
 - `tests/page_model_profile_test.nu` locks down the shared coverage-profile floors used by matrix tests.
 - `tests/engine_differential_test.nu` keeps overlapping legacy and `PageV2` semantics aligned while `PageV2` remains opt-in.
 
+## Deterministic Matrices
+
+- `tests/page_api_matrix_test.nu` covers public database API paths across named databases, replacement, delete, checkpoint, and reopen.
+- `tests/page_btree_shape_matrix_test.nu` covers multi-level B+tree shape, update, delete, overflow, count, and structural verify cases.
+- `tests/page_cursor_matrix_test.nu` covers empty, first/next/prev/seek, and checkpoint cursor cases.
+- `tests/page_txn_matrix_test.nu` covers read-your-writes, pre-commit visibility, lock conflict, cross-database writes, commit, and abort cases.
+
 ## Corruption Classes
 
 `tests/page_corruption_matrix_test.nu` classifies the first corruption gates:

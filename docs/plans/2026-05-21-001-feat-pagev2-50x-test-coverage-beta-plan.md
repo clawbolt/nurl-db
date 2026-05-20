@@ -260,7 +260,7 @@ flowchart LR
 - Extended profile executes hundreds to thousands of model cases with reproducible case ids.
 - Any model mismatch reports operation history, seed, step, database, key, and expected/actual values.
 
-- [ ] **Unit 3: Deterministic API, B+tree, Cursor, and Transaction Matrices**
+- [x] **Unit 3: Deterministic API, B+tree, Cursor, and Transaction Matrices**
 
 **Goal:** Convert scattered PageV2 edge coverage into systematic deterministic matrices for the supported public API and storage structures.
 
