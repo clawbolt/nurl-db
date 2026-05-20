@@ -12,6 +12,7 @@ The first package layer contains only shared vocabulary:
 - `src/page_engine.nu`: placeholder for the opt-in experimental v2 page engine
 - `src/page_format.nu`: experimental v2 fixed-page format, validation, and checksum helpers
 - `src/page_file.nu`: durable positional page-file helpers for the v2 engine
+- `src/page_cache.nu`: v2 in-process page cache, dirty tracking, and multiple-readers-or-one-writer gate
 - `src/format.nu`: versioned log record header, payload helpers, checksum, encode/decode
 - `src/db.nu`: public umbrella import
 
@@ -30,6 +31,8 @@ The current storage layer adds:
 `EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. Until the page-backed engine is implemented, opening with `PageV2` returns `DbEngineUnavailable`; it does not silently fall back to the legacy engine and does not register the environment as open.
 
 The first v2 storage primitives are deliberately below the B+tree layer. `page_format.nu` defines fixed-size page encoding for leaf and internal pages with independent magic/version/type/page-id/LSN/checksum validation. `page_file.nu` stores page id `N` at byte offset `N * page_size` inside `pages-v2.ndp`, using durable positional reads, writes, sync, truncate, and close. These helpers do not allocate pages, publish roots, or perform recovery yet; later v2 units layer those semantics on top.
+
+`page_cache.nu` owns cloned page images, pin counts, dirty/clean state, and a conservative read/write gate. Multiple readers can coexist, but a writer requires exclusive access; readers are rejected while a writer is active. Dirty pages flush through `page_file.nu` and are marked clean only after page writes and file sync succeed. Failed writes, syncs, or page-format validation errors leave pages dirty so a later checkpoint path cannot accidentally publish unflushed state.
 
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 

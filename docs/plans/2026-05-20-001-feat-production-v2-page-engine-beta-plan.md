@@ -245,7 +245,7 @@ sequenceDiagram
 - v2 has a documented page format independent from the `.ndb` WAL format.
 - Page-file helpers can read, write, sync, and validate fixed-size pages without involving B+tree logic.
 
-- [ ] **Unit 3: Page Cache, Dirty Tracking, and Read/Write Gate**
+- [x] **Unit 3: Page Cache, Dirty Tracking, and Read/Write Gate**
 
 **Goal:** Add the in-process page cache lifecycle that v2 uses for stable reads, exclusive writes, dirty page tracking, and safe flush boundaries.
 

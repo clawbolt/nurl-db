@@ -56,6 +56,13 @@ $ `nurl-db/src/errors.nu`
     ( vec_free [u] . p payload )
 }
 
+@ page_clone Page p → Page {
+    : i n ( vec_len [u] . p payload )
+    : ( Vec u ) payload ( vec_with_cap [u] n )
+    ( vec_extend [u] payload . p payload )
+    ^ @ Page { . p page_id . p kind . p lsn payload }
+}
+
 @ __push_page_magic ( Vec u ) out → v {
     ( vec_push [u] out # u 78 )
     ( vec_push [u] out # u 68 )
