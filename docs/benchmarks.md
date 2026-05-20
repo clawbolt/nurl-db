@@ -14,6 +14,7 @@ Tune the tiny local corpus with environment variables:
 
 ```sh
 NURL_DB_BENCH_COUNT=256 NURL_DB_BENCH_VALUE_BYTES=128 tests/run_benchmarks.sh
+NURL_DB_BENCH_VALUE_CASES="32 64 512" tests/run_benchmarks.sh
 ```
 
 The script compiles `tests/page_benchmark_worker.nu` once, runs the worker from the same import-root layout as the rest of the suite, and prints one line per workload. By default it runs both the small smoke corpus and a larger `NURL_DB_BENCH_LARGE_COUNT=1000` corpus so point-get regressions cannot hide behind only tiny data:
@@ -22,7 +23,7 @@ The script compiles `tests/page_benchmark_worker.nu` once, runs the worker from 
 benchmark profile=page-v2-limited-production-2026-05 workload=put count=96 value_bytes=64 elapsed_ms=15 status=ok extra=96
 ```
 
-`extra` is workload-specific: visible record count, found count, checkpoint LSN, removed log files, verified page count, or copied bytes.
+`extra` is workload-specific: visible record count, found count, checkpoint LSN, removed log files, verified page count, or copied bytes. The scale matrix test is the correctness companion to the benchmark worker; benchmark timing output is not accepted as evidence unless verify/backup/restore and reopen checks also pass.
 
 ## Current Local Baseline
 
@@ -81,6 +82,7 @@ Anything beyond this profile is experimental. In particular, GB-scale datasets, 
 ## Required Before Raising Bounds
 
 - Larger benchmark corpus with fixed seeds and recorded hardware details
+- Multiple value-size cases through `NURL_DB_BENCH_VALUE_CASES`
 - Long-run storage amplification measurements after repeated update/delete/checkpoint/clean cycles
 - Recovery and verify timings after cleaner activity and after backup/restore
 - Review of any benchmark-driven code changes for recovery and durability regressions

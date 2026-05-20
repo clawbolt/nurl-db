@@ -12,6 +12,7 @@ IMPORT_ROOT="$PKG_DIR/build/import-root"
 CLANG="${CLANG:-clang}"
 COUNT="${NURL_DB_BENCH_COUNT:-96}"
 VALUE_BYTES="${NURL_DB_BENCH_VALUE_BYTES:-64}"
+VALUE_CASES="${NURL_DB_BENCH_VALUE_CASES:-$VALUE_BYTES}"
 LARGE_COUNT="${NURL_DB_BENCH_LARGE_COUNT:-1000}"
 
 if [[ ! -x "$NURLC" ]]; then
@@ -35,10 +36,16 @@ rm -f "$ll" "$bin"
 ( cd "$IMPORT_ROOT" && "$NURLC" "nurl-db/tests/page_benchmark_worker.nu" > "$ll" )
 "$CLANG" -O2 -flto "$ll" "$RUNTIME" -lm -lpthread -o "$bin"
 
-echo "benchmark-suite engine=page-v2 durability=sync production=true count=$COUNT value_bytes=$VALUE_BYTES"
-( cd "$IMPORT_ROOT" && "$bin" "$COUNT" "$VALUE_BYTES" )
+for value_case in $VALUE_CASES; do
+    echo "benchmark-suite engine=page-v2 durability=sync production=true count=$COUNT value_bytes=$value_case"
+    rm -rf "$IMPORT_ROOT/nurl_db_page_benchmark_worker" "$IMPORT_ROOT/nurl_db_page_benchmark_backup" "$IMPORT_ROOT/nurl_db_page_benchmark_restore"
+    ( cd "$IMPORT_ROOT" && "$bin" "$COUNT" "$value_case" )
+    rm -rf "$IMPORT_ROOT/nurl_db_page_benchmark_worker" "$IMPORT_ROOT/nurl_db_page_benchmark_backup" "$IMPORT_ROOT/nurl_db_page_benchmark_restore"
 
-if [[ "$LARGE_COUNT" != "$COUNT" ]]; then
-    echo "benchmark-suite engine=page-v2 durability=sync production=true count=$LARGE_COUNT value_bytes=$VALUE_BYTES"
-    ( cd "$IMPORT_ROOT" && "$bin" "$LARGE_COUNT" "$VALUE_BYTES" )
-fi
+    if [[ "$LARGE_COUNT" != "$COUNT" ]]; then
+        echo "benchmark-suite engine=page-v2 durability=sync production=true count=$LARGE_COUNT value_bytes=$value_case"
+        rm -rf "$IMPORT_ROOT/nurl_db_page_benchmark_worker" "$IMPORT_ROOT/nurl_db_page_benchmark_backup" "$IMPORT_ROOT/nurl_db_page_benchmark_restore"
+        ( cd "$IMPORT_ROOT" && "$bin" "$LARGE_COUNT" "$value_case" )
+        rm -rf "$IMPORT_ROOT/nurl_db_page_benchmark_worker" "$IMPORT_ROOT/nurl_db_page_benchmark_backup" "$IMPORT_ROOT/nurl_db_page_benchmark_restore"
+    fi
+done

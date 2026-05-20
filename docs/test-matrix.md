@@ -95,6 +95,12 @@ The operational corruption matrix adds damaged backup manifests, missing page fi
 - `tests/page_backup_corruption_test.nu` covers backup rejection while open, restore target collision, corrupted backup manifest classification, and source readability after a failed restore.
 - `tests/page_salvage_matrix_test.nu` covers missing page-file detection by verify/stats, read-only salvage export from WAL, and source immutability after salvage.
 
+## Scale And Boundary Matrices
+
+- `tests/page_scale_matrix_test.nu` exercises a larger production-profile corpus through insert, point-get, scan, update, delete, checkpoint, clean, verify, backup, restore, and reopen.
+- `tests/page_boundary_values_test.nu` covers empty key, max key, max value, transaction max value, delete at boundary, and over-limit rejection cases.
+- `tests/run_benchmarks.sh` supports `NURL_DB_BENCH_VALUE_CASES` so release evidence can run the benchmark worker across multiple value-size cases without changing the worker.
+
 ## Crash And Soak Gates
 
 `tests/crash_worker.nu` accepts a numeric seed and returns a nonzero exit code if durable committed data is missing or uncommitted transaction data appears after reopen. `tests/run_crash_safety.sh` runs the default seed corpus and prints each seed before execution.

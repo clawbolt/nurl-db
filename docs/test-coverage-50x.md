@@ -62,3 +62,9 @@ The crash/replay layer uses `tests/page_crash_histories.nu` as the shared histor
 The operations layer has a dedicated happy-path matrix for `env_stats`, `env_verify`, `verify_home`, `stats_home`, `backup_home`, `restore_home`, and `salvage_home`. Corruption-focused operational tests cover open-source backup rejection, restore target collision, corrupted backup manifest classification, missing page-file verify/stats failure, salvage export, and read-only salvage behavior.
 
 These cases count under the operations and corruption categories, depending on whether the assertion is about an operator command succeeding or a damaged state being classified correctly.
+
+## Scale And Boundary Coverage
+
+The scale layer adds `tests/page_scale_matrix_test.nu`, which runs a larger correctness corpus through insert, point-get, ordered scan, update, delete, checkpoint, clean, verify, backup, restore, and reopen. `tests/page_boundary_values_test.nu` covers minimum/maximum key and value sizes plus production-profile rejection paths.
+
+`tests/run_benchmarks.sh` remains the benchmark evidence command and supports `NURL_DB_BENCH_VALUE_CASES` for running the same corpus across multiple value sizes.

@@ -437,7 +437,7 @@ flowchart LR
 - Corruption coverage reports case counts by damaged component and expected classification.
 - Operational tools have matrix evidence, not only happy-path examples.
 
-- [ ] **Unit 7: Scale, Benchmark, and Boundary Coverage**
+- [x] **Unit 7: Scale, Benchmark, and Boundary Coverage**
 
 **Goal:** Add scale-oriented correctness and benchmark coverage that exercises production limits without hiding behind tiny examples.
 
