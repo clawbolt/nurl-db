@@ -23,6 +23,7 @@ Implemented:
 - Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, snapshot cursors, a page-id allocator primitive, and structural verification helpers
 
 Intentionally omitted for now:
 
@@ -31,7 +32,7 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, and overflow pages
+- A production-grade high-fanout B+tree with incremental split propagation, merge/rebalance, published freelist reuse, and overflow pages
 - `PageV2` log cleaning and record-level compaction
 
 ## Layout
@@ -43,9 +44,10 @@ Intentionally omitted for now:
 - `src/manifest.nu`: documented manifest boundary; runtime helpers currently live in `src/env.nu`
 - `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
+- `src/page_alloc.nu`: page-id allocator primitive for v2 tree work
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
-- `src/page_btree.nu`: minimal v2 page-backed ordered index
+- `src/page_btree.nu`: v2 page-backed ordered index and structural verification helpers
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
 - `src/page_recovery.nu`: v2 checkpoint-aware WAL replay

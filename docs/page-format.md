@@ -25,7 +25,7 @@ Current experimental payload shapes:
 - leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - internal page: `u32 child_count`, then for each child `u64 child_page_id`, `u32 first_key_len`, first key bytes
 
-The first internal-page shape is enough for the initial root-split milestone and cursor traversal tests. It is not a final high-fanout B+tree page layout.
+The internal-page shape now supports recursive multi-level trees for correctness and recovery tests. It is still not a final high-fanout B+tree page layout.
 
 The v1 page checksum is intentionally simple while the engine is experimental: sum every byte in the fixed-size page modulo 2^32, excluding the checksum field itself. The decoder rejects bad magic, unsupported versions, unknown page types, length mismatches, page id mismatches, checksum mismatches, and non-zero padding.
 
@@ -38,4 +38,4 @@ V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpo
 
 Recovery loads the newest valid checkpoint. For version `2`, it validates `pages-v2.ndp`, reads each referenced root page and current leaf children from the page file, rejects bad page magic/checksum/id/version/LSN, restores pending pre-checkpoint transactions, then replays WAL records after the checkpoint. Recovery never falls back to snapshot entries when a version `2` root map fails page-file validation.
 
-The current v2 format is a crash-safety milestone, not a production performance format. It has no freelist, overflow pages, merge/rebalance, page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.
+The current v2 format is a crash-safety milestone, not a production performance format. It has an in-memory page-id allocator primitive for tree construction, but no durable freelist format, overflow pages, merge/rebalance, published page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.

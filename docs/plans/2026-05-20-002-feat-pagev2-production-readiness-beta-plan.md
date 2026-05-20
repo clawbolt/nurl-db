@@ -54,13 +54,13 @@ That milestone has now landed as an experimental opt-in engine. However, the cur
 
 - `README.md`: Current package status, public API, explicit "not a production database" warning, `PageV2` opt-in example, and current omitted production features.
 - `docs/production-v2.md`: Current source of truth for `PageV2` guarantees, durability modes, isolation limits, non-goals, and verification.
-- `docs/page-format.md`: Experimental fixed-page format and the current limitation that checkpoint payloads include snapshot entries while page-file recovery is still being proven.
+- `docs/page-format.md`: Experimental fixed-page format, v2 root-map checkpoint payloads, and current page layout limits.
 - `docs/architecture.md`: Existing environment ownership, WAL scan/truncate behavior, checkpoint/cleaner safety notes, import-root convention, and `PageV2` module map.
 - `src/config.nu`: `EnvConfig`, `DurabilityPolicy`, and `StorageEngine` selection surface.
 - `src/env.nu`: Public API dispatch, environment lifecycle, child-handle accounting, transaction lifecycle, checkpoint and cleaner entry points.
 - `src/log.nu`: `.ndb` append-only WAL, LSN allocation, log scanning, tail truncation, sync behavior, and per-file scan metadata.
 - `src/page_format.nu`, `src/page_file.nu`, `src/page_cache.nu`: Page encoding, durable page I/O, dirty tracking, and current multiple-readers-or-one-writer gate.
-- `src/page_btree.nu`, `src/page_cursor.nu`: Current minimal page-backed ordered index and snapshot cursor; this is intentionally rebuild-first and single-level-internal.
+- `src/page_alloc.nu`, `src/page_btree.nu`, `src/page_cursor.nu`: Current page allocator primitive, recursive multi-level page-backed ordered index, structural verifier, and snapshot cursor; the write path is still rebuild-first.
 - `src/page_catalog.nu`, `src/page_recovery.nu`: Current v2 catalog/checkpoint payload and checkpoint-aware WAL replay.
 - `src/fault.nu`, `src/errors.nu`: Current fault-injection vocabulary and global fault state.
 - `tests/page_*`, `tests/fault_injection_test.nu`, `tests/page_crash_matrix_test.nu`, `tests/run_crash_safety.sh`: Existing deterministic and crash-safety coverage to extend.
