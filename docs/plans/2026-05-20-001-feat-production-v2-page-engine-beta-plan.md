@@ -495,7 +495,7 @@ stateDiagram-v2
 - Crash-safety claims are backed by deterministic failure tests, not only happy-path reopen tests.
 - The random crash harness can run independently from the ordinary fast test suite when desired.
 
-- [ ] **Unit 8: Documentation, Examples, and Production Boundary Notes**
+- [x] **Unit 8: Documentation, Examples, and Production Boundary Notes**
 
 **Goal:** Document v2 guarantees honestly, add examples for experimental selection, and make the first production boundary clear to users and future implementers.
 

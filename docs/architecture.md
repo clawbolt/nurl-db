@@ -47,6 +47,8 @@ The public API dispatcher now routes `PageV2` database operations to `PageCatalo
 
 Fault injection is disabled by default and exists only for deterministic verification. The fault vocabulary is package-owned in `src/fault.nu`, while the current implementation state lives in the always-loaded error module to stay below NURL's import-graph lexer limit. WAL append/sync, checkpoint append, page write/sync, tail truncate, recovery read, and close hooks can be armed by tests to force one boundary failure and then automatically reset.
 
+The user-facing v2 boundary is documented in `docs/production-v2.md`. That document is the source of truth for current durability modes, isolation limits, non-goals, and verification commands.
+
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous. `LogScanResult` also carries per-record file ids, encoded record lengths, and per-file sizes so recovery and cleaner maintenance can make checkpoint-boundary decisions from the same scan that decoded the records.

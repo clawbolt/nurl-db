@@ -42,3 +42,5 @@ The v1 checksum is intentionally simple while the engine is experimental: sum ev
 Bindings are not separate record types. `src/bind.nu` maps strings and integers into the raw key/value byte buffers used by put/delete records. Integer bindings currently use 8-byte big-endian values and only promise cursor ordering for non-negative integers encoded through that helper.
 
 The experimental v2 page engine uses a separate fixed-page format documented in `docs/page-format.md`. The `.ndb` WAL format remains append-only record storage; page files use their own magic, version, page ids, and checksums.
+
+Durability and recovery guarantees for the opt-in v2 engine are summarized in `docs/production-v2.md`. `Sync` is the only current mode used for crash-safety claims; `WriteNoSync` and `NoSync` intentionally weaken the durable-commit promise.

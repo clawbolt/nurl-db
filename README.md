@@ -52,6 +52,7 @@ Intentionally omitted for now:
 - `src/recovery.nu`: recovery inspection helpers
 - `src/cleaner.nu`: conservative log utilization and file retirement
 - `src/bind.nu`: string and integer convenience bindings
+- `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
 - `tests/`: package-local deterministic tests
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
@@ -77,6 +78,8 @@ Open an environment and database:
 = . cfg engine @ StorageEngine { PageV2 }
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
+
+See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 
 The raw storage API uses owned `Vec[u]` buffers:
 
