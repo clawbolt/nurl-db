@@ -368,6 +368,14 @@ $ `nurl-db/src/page_catalog.nu`
                 = k + k 1
             }
             ( vec_free_with [PageReplayTxn] pending \ PageReplayTxn tx → v { ( __page_replay_txn_free tx ) } )
+            : !v NurlDbErr verify_r ( page_catalog_verify catalog )
+            ?? verify_r {
+                F e → {
+                    ( page_catalog_free catalog )
+                    ^ @ !PageCatalog NurlDbErr { F e }
+                }
+                T _ → {}
+            }
             ^ @ !PageCatalog NurlDbErr { T catalog }
         }
     }

@@ -1347,6 +1347,94 @@ $ `nurl-db/src/page_cache.nu`
     ^ F
 }
 
+@ __page_btree_collect_overflow_ids PageBtree tree i first_page_id i total_len ( Vec i ) seen → !v NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : ~ i page_id first_page_id
+    : ~ i remaining total_len
+    ~ > page_id 0 {
+        ? ( __page_btree_id_seen seen page_id ) {
+            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        } {}
+        ( vec_push [i] seen page_id )
+        : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+        ?? page_r {
+            F e → ^ @ !v NurlDbErr { F e }
+            T page → {
+                ? != . page kind ( page_kind_overflow ) {
+                    ( page_free page )
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+                } {}
+                : ( Vec u ) chunk ( vec_new [u] )
+                : !i NurlDbErr next_r ( __page_btree_decode_overflow_into . page payload chunk )
+                : i added ( vec_len [u] chunk )
+                ( vec_free [u] chunk )
+                ( page_free page )
+                ?? next_r {
+                    F e → ^ @ !v NurlDbErr { F e }
+                    T next_page_id → {
+                        = remaining - remaining added
+                        ? < remaining 0 {
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+                        } {}
+                        = page_id next_page_id
+                    }
+                }
+            }
+        }
+    }
+    ? != remaining 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __page_btree_collect_leaf_overflow_ids PageBtree tree ( Vec u ) payload ( Vec i ) seen → !v NurlDbErr {
+    ? ! ( __page_btree_leaf_magic_ok payload ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    : ?u32 count_opt ( bytes_read_u32_be payload 4 )
+    : ~ i count 0
+    ?? count_opt { T x → = count # i x F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+    : ~ i off 8
+    : ~ i k 0
+    ~ < k count {
+        : ?u32 kn_opt ( bytes_read_u32_be payload off )
+        : ~ i kn 0
+        ?? kn_opt { T x → = kn # i x F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+        = off + off 4
+        ? > + off kn ( vec_len [u] payload ) { ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } } } {}
+        = off + off kn
+        : ?u tag_opt ( vec_get [u] payload off )
+        : ~ i tag 0
+        ?? tag_opt { T t → = tag # i t F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+        = off + off 1
+        ? == tag 0 {
+            : ?u32 vn_opt ( bytes_read_u32_be payload off )
+            : ~ i vn 0
+            ?? vn_opt { T x → = vn # i x F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+            = off + off 4
+            ? > + off vn ( vec_len [u] payload ) { ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } } } {}
+            = off + off vn
+        } {
+            ? != tag 1 { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
+            : ?u32 total_opt ( bytes_read_u32_be payload off )
+            : ?u64 first_opt ( bytes_read_u64_be payload + off 4 )
+            : ~ i total_len 0
+            : ~ i first_page_id 0
+            ?? total_opt { T x → = total_len # i x F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+            ?? first_opt { T x → = first_page_id # i x F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+            = off + off 12
+            : !v NurlDbErr ov ( __page_btree_collect_overflow_ids tree first_page_id total_len seen )
+            ?? ov { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+        }
+        = k + k 1
+    }
+    ? != off ( vec_len [u] payload ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ __page_btree_verify_page_ids PageBtree tree i page_id ( Vec i ) seen → !v NurlDbErr {
     ? ( __page_btree_id_seen seen page_id ) {
         ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
@@ -1358,8 +1446,9 @@ $ `nurl-db/src/page_cache.nu`
         F e → ^ @ !v NurlDbErr { F e }
         T page → {
             ? == . page kind ( page_kind_leaf ) {
+                : !v NurlDbErr leaf_ov ( __page_btree_collect_leaf_overflow_ids tree . page payload seen )
                 ( page_free page )
-                ^ @ !v NurlDbErr { T 0 }
+                ^ leaf_ov
             } {}
             ? != . page kind ( page_kind_internal ) {
                 ( page_free page )
@@ -1394,6 +1483,11 @@ $ `nurl-db/src/page_cache.nu`
             }
         }
     }
+}
+
+@ page_btree_collect_page_ids PageBtree tree ( Vec i ) seen → !v NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ^ ( __page_btree_verify_page_ids tree . st root_page_id seen )
 }
 
 @ page_btree_verify PageBtree tree → !v NurlDbErr {

@@ -9,7 +9,7 @@
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `3` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
-- The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, and a reusable structural verifier for page id duplication, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
+- The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, and reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
 
@@ -65,6 +65,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_btree_delete_test.nu`
 - `tests/page_btree_overflow_test.nu`
 - `tests/page_multi_database_test.nu`
+- `tests/page_catalog_verify_test.nu`
 - `tests/page_alloc_test.nu`
 - `tests/page_cursor_stability_test.nu`
 - `tests/page_structural_verify_test.nu`

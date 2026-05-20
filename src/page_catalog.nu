@@ -239,6 +239,40 @@ $ `nurl-db/src/page_btree.nu`
     ^ 0
 }
 
+@ page_catalog_verify PageCatalog catalog → !v NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ( Vec i ) seen_pages ( vec_new [i] )
+    : i db_count ( vec_len [PageCatalogDb] . st dbs )
+    : ~ i k 0
+    ~ < k db_count {
+        : ?PageCatalogDb db_opt ( vec_get [PageCatalogDb] . st dbs k )
+        ?? db_opt {
+            T db → {
+                : !v NurlDbErr ids_r ( page_btree_collect_page_ids . db tree seen_pages )
+                ?? ids_r {
+                    F e → {
+                        ( vec_free [i] seen_pages )
+                        ^ @ !v NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+                : !v NurlDbErr tree_r ( page_btree_verify . db tree )
+                ?? tree_r {
+                    F e → {
+                        ( vec_free [i] seen_pages )
+                        ^ @ !v NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ( vec_free [i] seen_pages )
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 @ page_catalog_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : ( Vec u ) out ( vec_with_cap [u] 256 )
