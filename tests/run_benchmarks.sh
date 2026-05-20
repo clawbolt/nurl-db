@@ -12,6 +12,7 @@ IMPORT_ROOT="$PKG_DIR/build/import-root"
 CLANG="${CLANG:-clang}"
 COUNT="${NURL_DB_BENCH_COUNT:-96}"
 VALUE_BYTES="${NURL_DB_BENCH_VALUE_BYTES:-64}"
+LARGE_COUNT="${NURL_DB_BENCH_LARGE_COUNT:-1000}"
 
 if [[ ! -x "$NURLC" ]]; then
     echo "ERROR: nurlc not found at $NURLC" >&2
@@ -36,3 +37,8 @@ rm -f "$ll" "$bin"
 
 echo "benchmark-suite engine=page-v2 durability=sync production=true count=$COUNT value_bytes=$VALUE_BYTES"
 ( cd "$IMPORT_ROOT" && "$bin" "$COUNT" "$VALUE_BYTES" )
+
+if [[ "$LARGE_COUNT" != "$COUNT" ]]; then
+    echo "benchmark-suite engine=page-v2 durability=sync production=true count=$LARGE_COUNT value_bytes=$VALUE_BYTES"
+    ( cd "$IMPORT_ROOT" && "$bin" "$LARGE_COUNT" "$VALUE_BYTES" )
+fi

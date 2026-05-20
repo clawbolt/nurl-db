@@ -16,7 +16,7 @@ Tune the tiny local corpus with environment variables:
 NURL_DB_BENCH_COUNT=256 NURL_DB_BENCH_VALUE_BYTES=128 tests/run_benchmarks.sh
 ```
 
-The script compiles `tests/page_benchmark_worker.nu` once, runs the worker from the same import-root layout as the rest of the suite, and prints one line per workload:
+The script compiles `tests/page_benchmark_worker.nu` once, runs the worker from the same import-root layout as the rest of the suite, and prints one line per workload. By default it runs both the small smoke corpus and a larger `NURL_DB_BENCH_LARGE_COUNT=1000` corpus so point-get regressions cannot hide behind only tiny data:
 
 ```text
 benchmark profile=page-v2-limited-production-2026-05 workload=put count=96 value_bytes=64 elapsed_ms=15 status=ok extra=96
@@ -26,24 +26,38 @@ benchmark profile=page-v2-limited-production-2026-05 workload=put count=96 value
 
 ## Current Local Baseline
 
-Captured on 2026-05-21 from the local development machine with `NURL_DB_BENCH_COUNT=96` and `NURL_DB_BENCH_VALUE_BYTES=64`.
+Captured on 2026-05-21 from the local development machine with `NURL_DB_BENCH_COUNT=96`, `NURL_DB_BENCH_LARGE_COUNT=1000`, and `NURL_DB_BENCH_VALUE_BYTES=64`.
 
 | Workload | Count | Value Bytes | Elapsed ms | Extra |
 | --- | ---: | ---: | ---: | ---: |
-| put | 96 | 64 | 15 | 96 |
-| point-get | 96 | 64 | 4 | 96 |
-| update | 96 | 64 | 13 | 96 |
-| transaction-batch | 96 | 64 | 10 | 192 |
+| put | 96 | 64 | 28 | 96 |
+| point-get | 96 | 64 | 2 | 96 |
+| update | 96 | 64 | 17 | 96 |
+| transaction-batch | 96 | 64 | 111 | 192 |
 | ordered-scan | 192 | 64 | 0 | 192 |
-| delete | 96 | 64 | 31 | 96 |
+| delete | 96 | 64 | 21 | 96 |
 | checkpoint | 96 | 64 | 22 | 964 |
-| clean | 96 | 64 | 17 | 126 |
+| clean | 96 | 64 | 16 | 126 |
 | recovery-open | 96 | 64 | 2 | 96 |
 | verify | 96 | 64 | 5 | 4 |
-| backup | 96 | 64 | 26 | 3738954 |
-| restore | 96 | 64 | 25 | 3738954 |
+| backup | 96 | 64 | 25 | 3738954 |
+| restore | 96 | 64 | 26 | 3738954 |
+| put | 1000 | 64 | 234 | 1000 |
+| point-get | 1000 | 64 | 23 | 1000 |
+| update | 1000 | 64 | 344 | 1000 |
+| transaction-batch | 1000 | 64 | 20005 | 2000 |
+| ordered-scan | 2000 | 64 | 1 | 2000 |
+| delete | 1000 | 64 | 495 | 1000 |
+| checkpoint | 1000 | 64 | 663 | 10004 |
+| clean | 1000 | 64 | 746 | 1322 |
+| recovery-open | 1000 | 64 | 194 | 1000 |
+| verify | 1000 | 64 | 483 | 35 |
+| backup | 1000 | 64 | 742 | 40966090 |
+| restore | 1000 | 64 | 728 | 40966090 |
 
-These numbers are intentionally small. They are useful for regression detection and support-bound honesty; they are not GB-scale performance claims.
+These numbers are intentionally modest. They are useful for regression detection and support-bound honesty; they are not GB-scale performance claims.
+
+Point lookups now descend the `PageV2` B+tree to the target leaf instead of materializing a full-tree snapshot. `database_count` recursively reads leaf counts without decoding values, but it is still O(page count), not metadata-backed. Cursor scans intentionally remain snapshot-based for stable cursor semantics.
 
 ## Limited Production Bounds
 

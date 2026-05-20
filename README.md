@@ -27,7 +27,7 @@ Implemented:
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
-- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, copy-on-write point updates, no-split inserts, split propagation, delete collapse/root compression, conservative leaf/internal sibling merge/redistribution, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, checkpoint-published reusable free pages, tree/catalog structural verification helpers, and an explicit no-mergeable-sibling space policy verifier
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, tree-descent point lookup, copy-on-write point updates, no-split inserts, split propagation, delete collapse/root compression, conservative leaf/internal sibling merge/redistribution, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, checkpoint-published reusable free pages, tree/catalog structural verification helpers, and an explicit no-mergeable-sibling space policy verifier
 
 Intentionally omitted for now:
 

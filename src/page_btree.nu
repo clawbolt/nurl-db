@@ -1211,6 +1211,128 @@ pub @ page_btree_load_from_page_file PageBtree tree PageFile pf i root_page_id i
     ^ ( __page_btree_collect_page_into tree . st root_page_id out )
 }
 
+@ __page_btree_leaf_entry_count ( Vec u ) payload → !i NurlDbErr {
+    : i off ? ( __page_btree_leaf_magic_ok payload ) 4 0
+    : ?u32 count_opt ( bytes_read_u32_be payload off )
+    ?? count_opt {
+        T count → ^ @ !i NurlDbErr { T # i count }
+        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
+
+@ __page_btree_count_page PageBtree tree i page_id → !i NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+    ?? page_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T page → {
+            ? == . page kind ( page_kind_leaf ) {
+                : !i NurlDbErr count_r ( __page_btree_leaf_entry_count . page payload )
+                ( page_free page )
+                ^ count_r
+            } {}
+            ? != . page kind ( page_kind_internal ) {
+                ( page_free page )
+                ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+            } {}
+            : !( Vec PageBtreeChild ) NurlDbErr children_r ( __page_btree_decode_internal . page payload )
+            ( page_free page )
+            ?? children_r {
+                F e → ^ @ !i NurlDbErr { F e }
+                T children → {
+                    : ~ i total 0
+                    : ~ i k 0
+                    ~ < k ( vec_len [PageBtreeChild] children ) {
+                        : ?PageBtreeChild got ( vec_get [PageBtreeChild] children k )
+                        ?? got {
+                            T child → {
+                                : !i NurlDbErr count_r ( __page_btree_count_page tree . child page_id )
+                                ?? count_r {
+                                    F e → {
+                                        ( __page_btree_children_free children )
+                                        ^ @ !i NurlDbErr { F e }
+                                    }
+                                    T n → = total + total n
+                                }
+                            }
+                            F _ → {}
+                        }
+                        = k + k 1
+                    }
+                    ( __page_btree_children_free children )
+                    ^ @ !i NurlDbErr { T total }
+                }
+            }
+        }
+    }
+}
+
+@ __page_btree_get_leaf PageBtree tree Page page ( Vec u ) key → ?( Vec u ) {
+    : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
+    : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload entries )
+    ( page_free page )
+    ?? dec {
+        F _ → {
+            ( __page_btree_entries_free entries )
+            ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        }
+        T _ → {}
+    }
+    : i idx ( __page_btree_lower_bound entries key )
+    ? < idx ( vec_len [PageBtreeEntry] entries ) {
+        : ?PageBtreeEntry got ( vec_get [PageBtreeEntry] entries idx )
+        ?? got {
+            T e → {
+                ? == ( __page_bytes_cmp . e key key ) 0 {
+                    : ( Vec u ) out ( __page_bytes_clone . e value )
+                    ( __page_btree_entries_free entries )
+                    ^ @ ?( Vec u ) { T out }
+                } {}
+            }
+            F _ → {}
+        }
+    } {}
+    ( __page_btree_entries_free entries )
+    ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+}
+
+@ __page_btree_get_from_page PageBtree tree i page_id ( Vec u ) key → ?( Vec u ) {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+    ?? page_r {
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        T page → {
+            ? == . page kind ( page_kind_leaf ) {
+                ^ ( __page_btree_get_leaf tree page key )
+            } {}
+            ? != . page kind ( page_kind_internal ) {
+                ( page_free page )
+                ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+            } {}
+            : !( Vec PageBtreeChild ) NurlDbErr children_r ( __page_btree_decode_internal . page payload )
+            ( page_free page )
+            ?? children_r {
+                F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                T children → {
+                    : i idx ( __page_btree_child_index_for_key children key )
+                    : ?PageBtreeChild child_opt ( vec_get [PageBtreeChild] children idx )
+                    ?? child_opt {
+                        T child → {
+                            : ?( Vec u ) found ( __page_btree_get_from_page tree . child page_id key )
+                            ( __page_btree_children_free children )
+                            ^ found
+                        }
+                        F _ → {
+                            ( __page_btree_children_free children )
+                            ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub @ page_btree_entries_snapshot PageBtree tree → !( Vec PageBtreeEntry ) NurlDbErr {
     : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
     : !v NurlDbErr got ( __page_btree_collect_into tree entries )
@@ -3639,38 +3761,15 @@ pub @ page_btree_delete PageBtree tree ( Vec u ) key → !b NurlDbErr {
 }
 
 pub @ page_btree_get PageBtree tree ( Vec u ) key → ?( Vec u ) {
-    : !( Vec PageBtreeEntry ) NurlDbErr snapshot_r ( page_btree_entries_snapshot tree )
-    ?? snapshot_r {
-        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
-        T entries → {
-            : i idx ( __page_btree_lower_bound entries key )
-            ? < idx ( vec_len [PageBtreeEntry] entries ) {
-                : ?PageBtreeEntry got ( vec_get [PageBtreeEntry] entries idx )
-                ?? got {
-                    T e → {
-                        ? == ( __page_bytes_cmp . e key key ) 0 {
-                            : ( Vec u ) out ( __page_bytes_clone . e value )
-                            ( __page_btree_entries_free entries )
-                            ^ @ ?( Vec u ) { T out }
-                        } {}
-                    }
-                    F _ → {}
-                }
-            } {}
-            ( __page_btree_entries_free entries )
-            ^ @ ?( Vec u ) { F ( vec_new [u] ) }
-        }
-    }
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ^ ( __page_btree_get_from_page tree . st root_page_id key )
 }
 
 pub @ page_btree_count PageBtree tree → i {
-    : !( Vec PageBtreeEntry ) NurlDbErr snapshot_r ( page_btree_entries_snapshot tree )
-    ?? snapshot_r {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !i NurlDbErr count_r ( __page_btree_count_page tree . st root_page_id )
+    ?? count_r {
         F _ → ^ 0
-        T entries → {
-            : i n ( vec_len [PageBtreeEntry] entries )
-            ( __page_btree_entries_free entries )
-            ^ n
-        }
+        T n → ^ n
     }
 }
