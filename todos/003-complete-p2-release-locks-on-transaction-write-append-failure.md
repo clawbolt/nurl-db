@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "003"
 tags: [code-review, reliability, transactions, locking]
@@ -57,7 +57,7 @@ dependencies: []
 
 ## Recommended Action
 
-To be filled during triage.
+Implemented Option 2. Storage append failure during `transaction_put` or `transaction_delete` now closes the transaction, releases all locks held by that transaction, clears its private write set, and returns the original storage error.
 
 ## Technical Details
 
@@ -73,10 +73,10 @@ Affected files:
 
 ## Acceptance Criteria
 
-- [ ] A simulated append failure cannot leave `lock_count` nonzero for a failed write.
-- [ ] Checkpoint/cleaner behavior after a failed transaction write is deterministic.
-- [ ] Explicit transaction docs describe whether storage errors keep or close the transaction.
-- [ ] Package test runner passes.
+- [x] A simulated append failure cannot leave `lock_count` nonzero for a failed write.
+- [x] Checkpoint/cleaner behavior after a failed transaction write is deterministic.
+- [x] Explicit transaction docs describe whether storage errors keep or close the transaction.
+- [x] Package test runner passes.
 
 ## Work Log
 
@@ -90,3 +90,17 @@ Affected files:
 
 **Learnings:**
 - Locks are acquired before log append and only released by later abort/commit/free paths.
+
+### 2026-05-20 - Closed Transactions On Append Failure
+
+**By:** Codex
+
+**Actions:**
+- Added `__txn_close_after_storage_failure` in `src/env.nu`.
+- Updated `transaction_put` and `transaction_delete` to release locks, reset writes, and mark the transaction inactive when append fails.
+- Added `tests/txn_append_failure_test.nu` to simulate a failed log append and assert no lock remains.
+- Documented the fatal transaction semantics for storage append failure in `README.md` and `docs/architecture.md`.
+- Ran `tests/run_tests.sh`, the same test runner from `/tmp`, examples, and `git diff --check`.
+
+**Learnings:**
+- Treating append failure as fatal is simpler and safer than trying to distinguish newly acquired locks from locks held by earlier successful writes in the same transaction.

@@ -799,6 +799,12 @@ $ `nurl-db/src/cleaner.nu`
     ^ # *TransactionState . tx ctl
 }
 
+@ __txn_close_after_storage_failure *EnvState env *TransactionState txs → v {
+    ( lock_release_txn . env locks . txs id )
+    ( txn_writes_reset . txs writes )
+    = . txs active F
+}
+
 @ transaction_put Transaction tx Database db ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
     : *TransactionState txs ( __txn_state tx )
     ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
@@ -813,7 +819,10 @@ $ `nurl-db/src/cleaner.nu`
             : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_put ) . txs id . dbs id payload )
             ( vec_free [u] payload )
             ?? append_r {
-                F e → ^ @ !v NurlDbErr { F e }
+                F e → {
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
                 T _ → {
                     ( txn_write_upsert_put . txs writes . dbs id key value )
                     ^ @ !v NurlDbErr { T 0 }
@@ -837,7 +846,10 @@ $ `nurl-db/src/cleaner.nu`
             : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_delete ) . txs id . dbs id payload )
             ( vec_free [u] payload )
             ?? append_r {
-                F e → ^ @ !v NurlDbErr { F e }
+                F e → {
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
                 T _ → {
                     ( txn_write_upsert_delete . txs writes . dbs id key )
                     ^ @ !v NurlDbErr { T 0 }

@@ -79,6 +79,8 @@ Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric
 
 Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.
 
+Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`.
+
 ## Running
 
 Build NURL first from the adjacent `nurl-repo/` checkout, then run package tests:
