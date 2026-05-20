@@ -19,11 +19,14 @@ Page types currently reserved:
 
 - `1`: leaf page
 - `2`: internal page
+- `3`: overflow page
 
 Current experimental payload shapes:
 
-- leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- legacy leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- current leaf page: magic `NBL2`, `u32 entry_count`, then for each entry `u32 key_len`, key bytes, a value tag, and either inline bytes or an overflow reference
 - internal page: `u32 child_count`, then for each child `u64 child_page_id`, `u32 first_key_len`, first key bytes
+- overflow page: magic `NOV2`, `u64 next_overflow_page_id` where `0` ends the chain, `u32 chunk_len`, chunk bytes
 
 The internal-page shape now supports recursive multi-level trees for correctness and recovery tests. It is still not a final high-fanout B+tree page layout.
 
@@ -38,4 +41,4 @@ V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpo
 
 Recovery loads the newest valid checkpoint. For version `2`, it validates `pages-v2.ndp`, reads each referenced root page and current leaf children from the page file, rejects bad page magic/checksum/id/version/LSN, restores pending pre-checkpoint transactions, then replays WAL records after the checkpoint. Recovery never falls back to snapshot entries when a version `2` root map fails page-file validation.
 
-The current v2 format is a crash-safety milestone, not a production performance format. It has an in-memory page-id allocator primitive for tree construction, but no durable freelist format, overflow pages, merge/rebalance, published page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.
+The current v2 format is a crash-safety milestone, not a production performance format. It has an in-memory page-id allocator primitive for tree construction and overflow chains for large values, but no durable freelist format, merge/rebalance, published page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.

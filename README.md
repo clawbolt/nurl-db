@@ -23,7 +23,7 @@ Implemented:
 - Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots
-- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, snapshot cursors, a page-id allocator primitive, and structural verification helpers
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, snapshot cursors, overflow pages for large values, a page-id allocator primitive, and structural verification helpers
 
 Intentionally omitted for now:
 
@@ -32,7 +32,7 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A production-grade high-fanout B+tree with incremental split propagation, merge/rebalance, published freelist reuse, and overflow pages
+- A production-grade high-fanout B+tree with incremental split propagation, merge/rebalance, and published freelist reuse
 - `PageV2` log cleaning and record-level compaction
 
 ## Layout

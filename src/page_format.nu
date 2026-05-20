@@ -30,16 +30,19 @@ $ `nurl-db/src/errors.nu`
 
 @ page_kind_leaf → i { ^ 1 }
 @ page_kind_internal → i { ^ 2 }
+@ page_kind_overflow → i { ^ 3 }
 
 @ page_kind_name i kind → s {
     ? == kind ( page_kind_leaf ) { ^ `leaf` } {}
     ? == kind ( page_kind_internal ) { ^ `internal` } {}
+    ? == kind ( page_kind_overflow ) { ^ `overflow` } {}
     ^ `unknown`
 }
 
 @ page_kind_valid i kind → b {
     ? == kind ( page_kind_leaf ) { ^ T } {}
     ? == kind ( page_kind_internal ) { ^ T } {}
+    ? == kind ( page_kind_overflow ) { ^ T } {}
     ^ F
 }
 

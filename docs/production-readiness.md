@@ -23,7 +23,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 
 ## Still Required Before Real Production Use
 
-- incremental B+tree split propagation, overflow values, merge/rebalance, and published free-page reuse
+- incremental B+tree split propagation, merge/rebalance, and published free-page reuse
 - first-class operational verify wired through the environment API
 - stronger read/cursor isolation semantics
 - record/page cleaner and space reuse
