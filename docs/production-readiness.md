@@ -23,7 +23,6 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 
 ## Still Required Before Real Production Use
 
-- page-file-authoritative recovery rather than checkpoint snapshot authority
 - production B+tree page allocation, overflow values, delete safety, and structural verification
 - stronger read/cursor isolation semantics
 - record/page cleaner and space reuse

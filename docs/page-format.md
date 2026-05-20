@@ -29,8 +29,13 @@ The first internal-page shape is enough for the initial root-split milestone and
 
 The v1 page checksum is intentionally simple while the engine is experimental: sum every byte in the fixed-size page modulo 2^32, excluding the checksum field itself. The decoder rejects bad magic, unsupported versions, unknown page types, length mismatches, page id mismatches, checksum mismatches, and non-zero padding.
 
-Page files currently use a single `pages-v2.ndp` file under the environment home. Page id `N` is stored at byte offset `N * page_size`. The page file layer only provides durable positional reads, writes, sync, truncate, close, and validation. B+tree structure, page allocation, checkpoint publication, and recovery semantics are intentionally left to later v2 units.
+Page files currently use a single `pages-v2.ndp` file under the environment home. Page id `N` is stored at byte offset `N * page_size`. The page file layer provides durable positional reads, writes, sync, truncate, close, and validation. `PageV2` checkpoint publication now flushes dirty B+tree pages into this file before writing a root-map checkpoint to the WAL.
 
-V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpoint`) rather than inside the page file header. Its payload uses magic `NCP2` and records the catalog, per-database root/next-page metadata, and a snapshot of entries for the current experimental recovery path. Recovery keeps transaction write sets that were pending at the checkpoint boundary so a later commit can still become visible. The snapshot portion keeps recovery deterministic while the project is still proving WAL ordering; a later page-file reload unit can narrow recovery to durable root maps once global page allocation and page-file ownership are finalized.
+V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpoint`) rather than inside the page file header. Its payload uses magic `NCP2`.
+
+- Checkpoint payload version `1` is the historical snapshot-assisted format. It includes root/next-page metadata plus entry snapshots and remains readable for compatibility tests.
+- Checkpoint payload version `2` is the root-map format. It records page size, next ids, page-file identity, and per-database root/next-page metadata. It does not contain entry snapshots.
+
+Recovery loads the newest valid checkpoint. For version `2`, it validates `pages-v2.ndp`, reads each referenced root page and current leaf children from the page file, rejects bad page magic/checksum/id/version/LSN, restores pending pre-checkpoint transactions, then replays WAL records after the checkpoint. Recovery never falls back to snapshot entries when a version `2` root map fails page-file validation.
 
 The current v2 format is a crash-safety milestone, not a production performance format. It has no freelist, overflow pages, merge/rebalance, page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.

@@ -223,7 +223,7 @@ stateDiagram-v2
 - Production mode cannot accidentally run under an unsupported durability or engine profile.
 - Single-owner enforcement is no longer only process-local.
 
-- [ ] **Unit 2: Authoritative Page-File Recovery and Format Versioning**
+- [x] **Unit 2: Authoritative Page-File Recovery and Format Versioning**
 
 **Goal:** Make page files and checkpoint root maps the durable storage authority instead of relying on full snapshot entries embedded in checkpoint payloads.
 

@@ -22,6 +22,7 @@ Implemented:
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
 - Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
+- `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots
 
 Intentionally omitted for now:
 
@@ -30,7 +31,7 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, overflow pages, and page-file-root recovery
+- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, and overflow pages
 - `PageV2` log cleaning and record-level compaction
 
 ## Layout

@@ -324,6 +324,88 @@ $ `nurl-db/src/page_cache.nu`
     ^ ( page_cache_flush_dirty . st cache pf )
 }
 
+@ page_btree_load_from_page_file PageBtree tree PageFile pf i root_page_id i next_page_id i checkpoint_lsn → !v NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ( page_cache_free . st cache )
+    = . st cache ( page_cache_new )
+    = . st root_page_id root_page_id
+    = . st next_page_id next_page_id
+    : !Page NurlDbErr root_r ( page_file_read_page pf root_page_id )
+    ?? root_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T root → {
+            ? > . root lsn checkpoint_lsn {
+                ( page_free root )
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+            : !v NurlDbErr ins_root ( page_cache_insert_clean . st cache root )
+            ?? ins_root {
+                F e → {
+                    ( page_free root )
+                    ^ @ !v NurlDbErr { F e }
+                }
+                T _ → {}
+            }
+            ? == . root kind ( page_kind_leaf ) {
+                ( page_free root )
+                ^ @ !v NurlDbErr { T 0 }
+            } {}
+            ? != . root kind ( page_kind_internal ) {
+                ( page_free root )
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+            } {}
+            : !( Vec PageBtreeChild ) NurlDbErr children_r ( __page_btree_decode_internal . root payload )
+            ( page_free root )
+            ?? children_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T children → {
+                    : i n ( vec_len [PageBtreeChild] children )
+                    : ~ i k 0
+                    ~ < k n {
+                        : ?PageBtreeChild child_opt ( vec_get [PageBtreeChild] children k )
+                        ?? child_opt {
+                            T child → {
+                                : !Page NurlDbErr leaf_r ( page_file_read_page pf . child page_id )
+                                ?? leaf_r {
+                                    F e → {
+                                        ( __page_btree_children_free children )
+                                        ^ @ !v NurlDbErr { F e }
+                                    }
+                                    T leaf → {
+                                        ? > . leaf lsn checkpoint_lsn {
+                                            ( page_free leaf )
+                                            ( __page_btree_children_free children )
+                                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                                        } {}
+                                        ? != . leaf kind ( page_kind_leaf ) {
+                                            ( page_free leaf )
+                                            ( __page_btree_children_free children )
+                                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+                                        } {}
+                                        : !v NurlDbErr ins_leaf ( page_cache_insert_clean . st cache leaf )
+                                        ( page_free leaf )
+                                        ?? ins_leaf {
+                                            F e → {
+                                                ( __page_btree_children_free children )
+                                                ^ @ !v NurlDbErr { F e }
+                                            }
+                                            T _ → {}
+                                        }
+                                    }
+                                }
+                            }
+                            F _ → {}
+                        }
+                        = k + k 1
+                    }
+                    ( __page_btree_children_free children )
+                    ^ @ !v NurlDbErr { T 0 }
+                }
+            }
+        }
+    }
+}
+
 @ __page_btree_collect_into PageBtree tree ( Vec PageBtreeEntry ) out → !v NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
     : !Page NurlDbErr root_r ( page_cache_get_clone . st cache . st root_page_id )

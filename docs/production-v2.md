@@ -7,7 +7,7 @@
 - `PageV2` uses the same public `Environment`, `Database`, `Transaction`, `Cursor`, and binding helpers as the legacy engine.
 - `Sync` durability asks WAL append paths to sync before returning success. A committed transaction whose commit record was durably appended can be recovered from WAL replay.
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
-- Recovery loads the newest valid v2 `page-checkpoint` record, restores pending transaction write sets at that boundary, and replays later WAL records.
+- Recovery loads the newest valid v2 `page-checkpoint` record. Version `2` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
@@ -19,6 +19,8 @@
 - `NoSync`: fastest and weakest mode. It is useful for tests and experiments, not durable-commit promises.
 
 Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, failed checkpoint append, and failed page writes.
+
+`PageV2` checkpoints flush dirty B+tree pages to `pages-v2.ndp` before appending a version `2` root-map checkpoint. A version `2` recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data.
 
 ## Production Profile Guard
 
@@ -54,6 +56,10 @@ This is closer to a hardening milestone than a final concurrency design.
 Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slice is covered by:
 
 - `tests/page_recovery_test.nu`
+- `tests/page_file_recovery_test.nu`
+- `tests/page_checkpoint_rootmap_test.nu`
+- `tests/page_recovery_corruption_test.nu`
+- `tests/page_format_compat_test.nu`
 - `tests/page_wal_ordering_test.nu`
 - `tests/fault_injection_test.nu`
 - `tests/page_crash_matrix_test.nu`

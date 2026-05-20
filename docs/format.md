@@ -35,12 +35,13 @@ Payload v1 shapes:
 - checkpoint: `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - database create: `u64 database_id`, `u32 name_len`, UTF-8 name bytes
 - transaction begin/commit/abort: empty payload; the transaction id lives in the record header
-- v2 page checkpoint: magic `NCP2`, `u16 version`, `u16 reserved`, `u64 page_size`, `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u64 root_page_id`, `u64 next_page_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- v2 page checkpoint version 1: magic `NCP2`, `u16 version=1`, `u16 reserved`, `u64 page_size`, `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u64 root_page_id`, `u64 next_page_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- v2 page checkpoint version 2: magic `NCP2`, `u16 version=2`, `u16 reserved`, `u64 page_size`, `u64 next_database_id`, `u64 next_transaction_id`, `u32 page_file_identity_len`, page-file identity bytes, `u32 database_count`, then for each database: `u64 database_id`, `u64 root_page_id`, `u64 next_page_id`, `u32 name_len`, name bytes
 
 The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.
 
 Bindings are not separate record types. `src/bind.nu` maps strings and integers into the raw key/value byte buffers used by put/delete records. Integer bindings currently use 8-byte big-endian values and only promise cursor ordering for non-negative integers encoded through that helper.
 
-The experimental v2 page engine uses a separate fixed-page format documented in `docs/page-format.md`. The `.ndb` WAL format remains append-only record storage; page files use their own magic, version, page ids, and checksums.
+The experimental v2 page engine uses a separate fixed-page format documented in `docs/page-format.md`. The `.ndb` WAL format remains append-only record storage; page files use their own magic, version, page ids, and checksums. Version `2` page checkpoints publish durable page-file roots; version `1` checkpoints are kept only as a compatibility bridge.
 
 Durability and recovery guarantees for the opt-in v2 engine are summarized in `docs/production-v2.md`. `Sync` is the only current mode used for crash-safety claims; `WriteNoSync` and `NoSync` intentionally weaken the durable-commit promise.

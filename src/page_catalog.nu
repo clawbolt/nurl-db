@@ -46,6 +46,18 @@ $ `nurl-db/src/page_btree.nu`
 }
 
 @ page_catalog_checkpoint_version → i { ^ 1 }
+@ page_catalog_rootmap_checkpoint_version → i { ^ 2 }
+
+@ page_catalog_payload_version ( Vec u ) payload → !i NurlDbErr {
+    ? ! ( __page_catalog_magic_ok payload ) {
+        ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadMagic } }
+    } {}
+    : ?u16 version_opt ( bytes_read_u16_be payload 4 )
+    ?? version_opt {
+        T version → ^ @ !i NurlDbErr { T # i version }
+        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
 
 @ page_catalog_new i page_size → !PageCatalog NurlDbErr {
     : *PageCatalogState st # *PageCatalogState ( nurl_alloc Z PageCatalogState )
@@ -274,6 +286,65 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !( Vec u ) NurlDbErr { T out }
 }
 
+@ page_catalog_rootmap_payload PageCatalog catalog → !( Vec u ) NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ( Vec u ) out ( vec_with_cap [u] 256 )
+    ( __page_catalog_magic_push out )
+    ( bytes_push_u16_be out # u16 ( page_catalog_rootmap_checkpoint_version ) )
+    ( bytes_push_u16_be out # u16 0 )
+    ( bytes_push_u64_be out # u64 . st page_size )
+    ( bytes_push_u64_be out # u64 . st next_db_id )
+    ( bytes_push_u64_be out # u64 . st next_txn_id )
+    : String pf_name ( page_file_name )
+    : ( Vec u ) pf_bytes ( bytes_from_str ( string_data pf_name ) )
+    ( bytes_push_u32_be out # u32 ( vec_len [u] pf_bytes ) )
+    ( vec_extend [u] out pf_bytes )
+    ( vec_free [u] pf_bytes )
+    ( string_free pf_name )
+    : i db_count ( vec_len [PageCatalogDb] . st dbs )
+    ( bytes_push_u32_be out # u32 db_count )
+    : ~ i k 0
+    ~ < k db_count {
+        : ?PageCatalogDb db_opt ( vec_get [PageCatalogDb] . st dbs k )
+        ?? db_opt {
+            T db → {
+                : ( Vec u ) name_bytes ( bytes_from_str ( string_data . db name ) )
+                ( bytes_push_u64_be out # u64 . db db_id )
+                ( bytes_push_u64_be out # u64 ( page_btree_root_page_id . db tree ) )
+                ( bytes_push_u64_be out # u64 ( page_btree_next_page_id . db tree ) )
+                ( bytes_push_u32_be out # u32 ( vec_len [u] name_bytes ) )
+                ( vec_extend [u] out name_bytes )
+                ( vec_free [u] name_bytes )
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !( Vec u ) NurlDbErr { T out }
+}
+
+@ page_catalog_flush_dirty PageCatalog catalog PageFile pf → !i NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : i db_count ( vec_len [PageCatalogDb] . st dbs )
+    : ~ i flushed 0
+    : ~ i k 0
+    ~ < k db_count {
+        : ?PageCatalogDb db_opt ( vec_get [PageCatalogDb] . st dbs k )
+        ?? db_opt {
+            T db → {
+                : !i NurlDbErr flush_r ( page_btree_flush_dirty . db tree pf )
+                ?? flush_r {
+                    T n → = flushed + flushed n
+                    F e → ^ @ !i NurlDbErr { F e }
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !i NurlDbErr { T flushed }
+}
+
 @ page_catalog_load_payload PageCatalog catalog ( Vec u ) payload → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ? ! ( __page_catalog_magic_ok payload ) {
@@ -367,8 +438,172 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ page_catalog_load_payload_home PageCatalog catalog ( Vec u ) payload s home i checkpoint_lsn → !v NurlDbErr {
+    : !i NurlDbErr version_r ( page_catalog_payload_version payload )
+    ?? version_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T version → {
+            ? == version ( page_catalog_checkpoint_version ) {
+                ^ ( page_catalog_load_payload catalog payload )
+            } {}
+            ? != version ( page_catalog_rootmap_checkpoint_version ) {
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbUnsupportedVersion } }
+            } {}
+        }
+    }
+
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : ~ i off 8
+    : ?u64 page_size_opt ( bytes_read_u64_be payload off )
+    ?? page_size_opt { T x → { = . st page_size # i x = off + off 8 } F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+    : ?u64 next_db_opt ( bytes_read_u64_be payload off )
+    ?? next_db_opt { T x → { = . st next_db_id # i x = off + off 8 } F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+    : ?u64 next_txn_opt ( bytes_read_u64_be payload off )
+    ?? next_txn_opt { T x → { = . st next_txn_id # i x = off + off 8 } F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+    : ?u32 identity_len_opt ( bytes_read_u32_be payload off )
+    : ~ i identity_len 0
+    ?? identity_len_opt { T x → { = identity_len # i x = off + off 4 } F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+    ? > + off identity_len ( vec_len [u] payload ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+    } {}
+    : ( Vec u ) identity_bytes ( bytes_slice payload off + off identity_len )
+    : String identity ( bytes_to_str identity_bytes )
+    : String expected_identity ( page_file_name )
+    : b identity_ok ( string_eq identity expected_identity )
+    ( vec_free [u] identity_bytes )
+    ( string_free identity )
+    ( string_free expected_identity )
+    ? ! identity_ok {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbManifestMismatch } }
+    } {}
+    = off + off identity_len
+    : ?u32 db_count_opt ( bytes_read_u32_be payload off )
+    : ~ i db_count 0
+    ?? db_count_opt { T x → { = db_count # i x = off + off 4 } F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } }
+
+    ( vec_free_with [PageCatalogDb] . st dbs \ PageCatalogDb db → v { ( __page_catalog_db_free db ) } )
+    = . st dbs ( vec_new [PageCatalogDb] )
+
+    ? == db_count 0 {
+        ? != off ( vec_len [u] payload ) {
+            ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+        } {}
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+
+    : !PageFile NurlDbErr pf_r ( page_file_open_existing home . st page_size )
+    ?? pf_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T pf → {
+            : ~ i k 0
+            ~ < k db_count {
+                : ?u64 db_id_opt ( bytes_read_u64_be payload off )
+                : ~ i db_id 0
+                ?? db_id_opt { T x → { = db_id # i x = off + off 8 } F _ → { : !v NurlDbErr _ ( page_file_close pf ) ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } }
+                : ?u64 root_opt ( bytes_read_u64_be payload off )
+                : ~ i root_page_id 0
+                ?? root_opt { T x → { = root_page_id # i x = off + off 8 } F _ → { : !v NurlDbErr _ ( page_file_close pf ) ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } }
+                : ?u64 next_page_opt ( bytes_read_u64_be payload off )
+                : ~ i next_page_id 0
+                ?? next_page_opt { T x → { = next_page_id # i x = off + off 8 } F _ → { : !v NurlDbErr _ ( page_file_close pf ) ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } }
+                : ?u32 name_len_opt ( bytes_read_u32_be payload off )
+                : ~ i name_len 0
+                ?? name_len_opt { T x → { = name_len # i x = off + off 4 } F _ → { : !v NurlDbErr _ ( page_file_close pf ) ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } }
+                ? > + off name_len ( vec_len [u] payload ) {
+                    : !v NurlDbErr _ ( page_file_close pf )
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+                } {}
+                : ( Vec u ) name_bytes ( bytes_slice payload off + off name_len )
+                : String name ( bytes_to_str name_bytes )
+                ( vec_free [u] name_bytes )
+                = off + off name_len
+                : !v NurlDbErr ensure_r ( page_catalog_ensure_db catalog db_id ( string_data name ) )
+                ( string_free name )
+                ?? ensure_r {
+                    F e → {
+                        : !v NurlDbErr _ ( page_file_close pf )
+                        ^ @ !v NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+                : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
+                ?? tree_opt {
+                    F _ → {
+                        : !v NurlDbErr _ ( page_file_close pf )
+                        ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                    }
+                    T tree → {
+                        : !v NurlDbErr load_r ( page_btree_load_from_page_file tree pf root_page_id next_page_id checkpoint_lsn )
+                        ?? load_r {
+                            F e → {
+                                : !v NurlDbErr _ ( page_file_close pf )
+                                ^ @ !v NurlDbErr { F e }
+                            }
+                            T _ → {}
+                        }
+                    }
+                }
+                = k + k 1
+            }
+            : !v NurlDbErr close_r ( page_file_close pf )
+            ?? close_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T _ → {}
+            }
+            ? != off ( vec_len [u] payload ) {
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+            } {}
+            ^ @ !v NurlDbErr { T 0 }
+        }
+    }
+}
+
 @ page_catalog_checkpoint PageCatalog catalog LogManager log → !i NurlDbErr {
     : !( Vec u ) NurlDbErr payload_r ( page_catalog_payload catalog )
+    ?? payload_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T payload → {
+            : !i NurlDbErr lsn_r ( log_append_record log ( ndb_record_page_checkpoint ) 0 0 payload )
+            ( vec_free [u] payload )
+            ?? lsn_r {
+                F e → ^ @ !i NurlDbErr { F e }
+                T lsn → {
+                    : !v NurlDbErr sy ( log_sync log )
+                    ?? sy {
+                        T _ → ^ @ !i NurlDbErr { T lsn }
+                        F e → ^ @ !i NurlDbErr { F e }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ page_catalog_checkpoint_home PageCatalog catalog LogManager log s home → !i NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : i db_count ( vec_len [PageCatalogDb] . st dbs )
+    ? > db_count 0 {
+        : !PageFile NurlDbErr pf_r ( page_file_open home . st page_size )
+        ?? pf_r {
+            F e → ^ @ !i NurlDbErr { F e }
+            T pf → {
+                : !i NurlDbErr flush_r ( page_catalog_flush_dirty catalog pf )
+                ?? flush_r {
+                    F e → {
+                        : !v NurlDbErr _ ( page_file_close pf )
+                        ^ @ !i NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+                : !v NurlDbErr close_r ( page_file_close pf )
+                ?? close_r {
+                    F e → ^ @ !i NurlDbErr { F e }
+                    T _ → {}
+                }
+            }
+        }
+    } {}
+    : !( Vec u ) NurlDbErr payload_r ( page_catalog_rootmap_payload catalog )
     ?? payload_r {
         F e → ^ @ !i NurlDbErr { F e }
         T payload → {

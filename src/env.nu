@@ -994,7 +994,7 @@ $ `nurl-db/src/cleaner.nu`
     } {}
     ? ( engine_is_page_v2 . . st config engine ) {
         ( page_catalog_set_next_txn_id . st page_catalog . st next_txn_id )
-        ^ ( page_catalog_checkpoint . st page_catalog . st log )
+        ^ ( page_catalog_checkpoint_home . st page_catalog . st log ( string_data . . st config home ) )
     } {}
     : !( Vec u ) NurlDbErr payload_r ( __checkpoint_payload st )
     ?? payload_r {
