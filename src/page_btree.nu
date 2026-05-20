@@ -2180,6 +2180,146 @@ $ `nurl-db/src/page_cache.nu`
     }
 }
 
+@ __page_btree_page_kind_for_id PageBtree tree i page_id → !i NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+    ?? page_r {
+        F e → ^ @ !i NurlDbErr { F e }
+        T page → {
+            : i kind . page kind
+            ( page_free page )
+            ^ @ !i NurlDbErr { T kind }
+        }
+    }
+}
+
+@ __page_btree_append_leaf_entries PageBtree tree i page_id ( Vec PageBtreeEntry ) out → !v NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
+    ?? page_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T page → {
+            ? != . page kind ( page_kind_leaf ) {
+                ( page_free page )
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadPageType } }
+            } {}
+            : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload out )
+            ( page_free page )
+            ^ dec
+        }
+    }
+}
+
+@ __page_btree_try_merge_leaf_pair PageBtree tree ( Vec PageBtreeChild ) children i left_idx i right_idx ( Vec i ) retired_ids → !b NurlDbErr {
+    : i n ( vec_len [PageBtreeChild] children )
+    ? | < left_idx 0 >= right_idx n {
+        ^ @ !b NurlDbErr { T F }
+    } {}
+    : ?PageBtreeChild left_opt ( vec_get [PageBtreeChild] children left_idx )
+    : ?PageBtreeChild right_opt ( vec_get [PageBtreeChild] children right_idx )
+    ?? left_opt {
+        F _ → ^ @ !b NurlDbErr { T F }
+        T left → ?? right_opt {
+            F _ → ^ @ !b NurlDbErr { T F }
+            T right → {
+                : !i NurlDbErr left_kind_r ( __page_btree_page_kind_for_id tree . left page_id )
+                ?? left_kind_r {
+                    F e → ^ @ !b NurlDbErr { F e }
+                    T left_kind → ? != left_kind ( page_kind_leaf ) { ^ @ !b NurlDbErr { T F } } {}
+                }
+                : !i NurlDbErr right_kind_r ( __page_btree_page_kind_for_id tree . right page_id )
+                ?? right_kind_r {
+                    F e → ^ @ !b NurlDbErr { F e }
+                    T right_kind → ? != right_kind ( page_kind_leaf ) { ^ @ !b NurlDbErr { T F } } {}
+                }
+                : ( Vec PageBtreeEntry ) merged ( vec_new [PageBtreeEntry] )
+                : !v NurlDbErr left_entries ( __page_btree_append_leaf_entries tree . left page_id merged )
+                ?? left_entries {
+                    F e → {
+                        ( __page_btree_entries_free merged )
+                        ^ @ !b NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+                : !v NurlDbErr right_entries ( __page_btree_append_leaf_entries tree . right page_id merged )
+                ?? right_entries {
+                    F e → {
+                        ( __page_btree_entries_free merged )
+                        ^ @ !b NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
+                ? ! ( __page_btree_leaf_payload_fits tree merged ) {
+                    ( __page_btree_entries_free merged )
+                    ^ @ !b NurlDbErr { T F }
+                } {}
+                : !( Vec i ) NurlDbErr left_ids_r ( __page_btree_collect_subtree_page_ids tree . left page_id )
+                ?? left_ids_r {
+                    F e → {
+                        ( __page_btree_entries_free merged )
+                        ^ @ !b NurlDbErr { F e }
+                    }
+                    T left_ids → {
+                        : !( Vec i ) NurlDbErr right_ids_r ( __page_btree_collect_subtree_page_ids tree . right page_id )
+                        ?? right_ids_r {
+                            F e → {
+                                ( vec_free [i] left_ids )
+                                ( __page_btree_entries_free merged )
+                                ^ @ !b NurlDbErr { F e }
+                            }
+                            T right_ids → {
+                                : !PageBtreeChild NurlDbErr merged_child_r ( __page_btree_make_leaf_child tree merged 0 ( vec_len [PageBtreeEntry] merged ) )
+                                ( __page_btree_entries_free merged )
+                                ?? merged_child_r {
+                                    F e → {
+                                        ( vec_free [i] left_ids )
+                                        ( vec_free [i] right_ids )
+                                        ^ @ !b NurlDbErr { F e }
+                                    }
+                                    T merged_child → {
+                                        : ?PageBtreeChild old_right ( vec_remove [PageBtreeChild] children right_idx )
+                                        ?? old_right { T c → ( __page_btree_child_free c ) F _ → {} }
+                                        : ?PageBtreeChild old_left ( vec_remove [PageBtreeChild] children left_idx )
+                                        ?? old_left { T c → ( __page_btree_child_free c ) F _ → {} }
+                                        : b _ ( vec_insert [PageBtreeChild] children left_idx merged_child )
+                                        ( __page_btree_page_ids_append retired_ids left_ids )
+                                        ( __page_btree_page_ids_append retired_ids right_ids )
+                                        ( vec_free [i] left_ids )
+                                        ( vec_free [i] right_ids )
+                                        ^ @ !b NurlDbErr { T T }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ __page_btree_try_merge_leaf_sibling PageBtree tree ( Vec PageBtreeChild ) children i idx ( Vec i ) retired_ids → !b NurlDbErr {
+    : i n ( vec_len [PageBtreeChild] children )
+    ? | < idx 0 >= idx n {
+        ^ @ !b NurlDbErr { T F }
+    } {}
+    ? > idx 0 {
+        : !b NurlDbErr left_r ( __page_btree_try_merge_leaf_pair tree children - idx 1 idx retired_ids )
+        ?? left_r {
+            F e → ^ @ !b NurlDbErr { F e }
+            T merged → ? merged { ^ @ !b NurlDbErr { T T } } {}
+        }
+    } {}
+    ? < + idx 1 n {
+        : !b NurlDbErr right_r ( __page_btree_try_merge_leaf_pair tree children idx + idx 1 retired_ids )
+        ?? right_r {
+            F e → ^ @ !b NurlDbErr { F e }
+            T merged → ? merged { ^ @ !b NurlDbErr { T T } } {}
+        }
+    } {}
+    ^ @ !b NurlDbErr { T F }
+}
+
 @ __page_btree_delete_leaf_collapse_cow PageBtree tree i page_id Page page ( Vec u ) key → !PageBtreeDeleteResult NurlDbErr {
     : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
     : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload entries )
@@ -2325,6 +2465,15 @@ $ `nurl-db/src/page_cache.nu`
                                     ?? old_child { T c → ( __page_btree_child_free c ) F _ → {} }
                                     ? ! . del pruned {
                                         : b _ ( vec_insert [PageBtreeChild] children idx @ PageBtreeChild { . del page_id ( __page_bytes_clone . del first_key ) } )
+                                        : !b NurlDbErr merge_r ( __page_btree_try_merge_leaf_sibling tree children idx . del retired_ids )
+                                        ?? merge_r {
+                                            F e → {
+                                                ( __page_btree_delete_result_free del )
+                                                ( __page_btree_children_free children )
+                                                ^ @ !PageBtreeDeleteResult NurlDbErr { F e }
+                                            }
+                                            T _ → {}
+                                        }
                                     } {}
                                     : !PageBtreeDeleteResult NurlDbErr out_r ( __page_btree_delete_collapse_from_children tree page_id children )
                                     ( __page_btree_children_free children )
