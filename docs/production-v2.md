@@ -10,6 +10,7 @@
 - Recovery loads the newest valid v2 `page-checkpoint` record, restores pending transaction write sets at that boundary, and replays later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
+- The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
 
 ## Durability Modes
 
@@ -18,6 +19,14 @@
 - `NoSync`: fastest and weakest mode. It is useful for tests and experiments, not durable-commit promises.
 
 Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, failed checkpoint append, and failed page writes.
+
+## Production Profile Guard
+
+`EnvConfig.production` is an explicit claim that the caller wants the staged production contract. In that mode `env_open` currently accepts only `StorageEngine { PageV2 }` with `DurabilityPolicy { Sync }`. Legacy, `WriteNoSync`, and `NoSync` production profiles fail with `DbProductionProfile`.
+
+A production open first acquires `owner.lock` under the environment home, then creates or validates `MANIFEST`. The manifest records the package-owned production profile surface: engine, durability, page size, page file, log magic, and clean/dirty state. `env_open` marks the manifest `dirty`; successful `env_close` marks it `clean`. A mismatched or unreadable manifest fails with `DbManifestMismatch`.
+
+The owner lock enforces single-owner exclusion. It is not a multi-process shared access protocol; readers and writers from separate processes remain unsupported.
 
 ## Isolation Model
 
@@ -36,7 +45,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no Berkeley DB API compatibility
 - no Berkeley DB or JE file-format compatibility
 - no HA, replication, elections, or network restore
-- no multi-process lock-file protocol yet
+- no multi-process shared access protocol
 - no page reuse, freelist, overflow pages, merge/rebalance, or record-level cleaner
 - no performance claim for large databases
 

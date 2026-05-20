@@ -20,6 +20,8 @@
     DbBadPageType
     DbPageTooLarge
     DbPageIdMismatch
+    DbProductionProfile
+    DbManifestMismatch
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -39,6 +41,8 @@
         DbBadPageType → `bad page type`
         DbPageTooLarge → `page payload too large`
         DbPageIdMismatch → `page id mismatch`
+        DbProductionProfile → `unsupported production profile`
+        DbManifestMismatch → `environment manifest mismatch`
     }
 }
 

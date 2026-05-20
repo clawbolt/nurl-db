@@ -10,6 +10,8 @@ The first package layer contains only shared vocabulary:
 - `src/fault.nu`: package-owned fault-injection vocabulary for deterministic tests
 - `src/config.nu`: environment configuration, durability policy names, and storage engine selector
 - `src/engine.nu`: small helpers for dispatching by selected storage engine
+- `src/env_lock.nu`: documented owner-lock boundary for production single-owner exclusion
+- `src/manifest.nu`: documented manifest boundary for production profile compatibility checks
 - `src/page_engine.nu`: entry points for the opt-in experimental v2 page engine
 - `src/page_format.nu`: experimental v2 fixed-page format, validation, and checksum helpers
 - `src/page_file.nu`: durable positional page-file helpers for the v2 engine
@@ -35,6 +37,8 @@ The current storage layer adds:
 
 `EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. It opens through the same public environment, database, transaction, cursor, and binding APIs, but keeps separate v2 catalog/recovery state internally instead of silently falling back to the legacy engine.
 
+`EnvConfig.production` is a staged production-contract flag. When true, `env_open` accepts only `PageV2` with `Sync` durability, acquires an owner lock, and validates or creates the environment `MANIFEST` before opening mutable storage files. The manifest and lock module boundary files exist separately, but their runtime helpers currently live in `src/env.nu` to stay under NURL's current import-graph lexer limit.
+
 The first v2 storage primitives are deliberately below the B+tree layer. `page_format.nu` defines fixed-size page encoding for leaf and internal pages with independent magic/version/type/page-id/LSN/checksum validation. `page_file.nu` stores page id `N` at byte offset `N * page_size` inside `pages-v2.ndp`, using durable positional reads, writes, sync, truncate, and close. These helpers do not allocate pages, publish roots, or perform recovery yet; later v2 units layer those semantics on top.
 
 `page_cache.nu` owns cloned page images, pin counts, dirty/clean state, and a conservative read/write gate. Multiple readers can coexist, but a writer requires exclusive access; readers are rejected while a writer is active. Dirty pages flush through `page_file.nu` and are marked clean only after page writes and file sync succeed. Failed writes, syncs, or page-format validation errors leave pages dirty so a later checkpoint path cannot accidentally publish unflushed state.
@@ -49,7 +53,7 @@ Fault injection is disabled by default and exists only for deterministic verific
 
 The user-facing v2 boundary is documented in `docs/production-v2.md`. That document is the source of truth for current durability modes, isolation limits, non-goals, and verification commands.
 
-Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
+Environment ownership is always guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN. Production mode adds a home-local `owner.lock` directory that rejects a second process owner; it is still single-owner exclusion, not multi-process shared access.
 
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous. `LogScanResult` also carries per-record file ids, encoded record lengths, and per-file sizes so recovery and cleaner maintenance can make checkpoint-boundary decisions from the same scan that decoded the records.
 

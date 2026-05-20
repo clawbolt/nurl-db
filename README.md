@@ -21,11 +21,12 @@ Implemented:
 - Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
 - Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
+- A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 
 Intentionally omitted for now:
 
 - Berkeley DB Java Edition API or file-format compatibility
-- Multi-process environment locking; the current guard is process-local only
+- Multi-process shared access; a production owner lock rejects a second process owner, but concurrent shared opens are still out of scope
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
@@ -37,6 +38,8 @@ Intentionally omitted for now:
 - `src/db.nu`: public umbrella import
 - `src/fault.nu`: package-owned fault-injection vocabulary for tests
 - `src/engine.nu`: storage engine selection helpers
+- `src/env_lock.nu`: documented owner-lock boundary; runtime helpers currently live in `src/env.nu`
+- `src/manifest.nu`: documented manifest boundary; runtime helpers currently live in `src/env.nu`
 - `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_file.nu`: durable positional page-file helpers
@@ -79,6 +82,17 @@ Open an environment and database:
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
 
+The staged production profile is stricter. It must explicitly select `PageV2`, `Sync` durability, and `production`:
+
+```nu
+= . cfg engine @ StorageEngine { PageV2 }
+= . cfg durability @ DurabilityPolicy { Sync }
+= . cfg production T
+: !Environment NurlDbErr opened ( env_open cfg )
+```
+
+That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`.
+
 See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 
 The raw storage API uses owned `Vec[u]` buffers:
@@ -103,6 +117,8 @@ String getters return an owned `String`; call `string_free` when done. Raw gette
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 
 Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.
+
+Production mode also creates an environment-owner lock directory. That lock is for single-owner exclusion only; it does not make multi-process shared access supported.
 
 Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`.
 

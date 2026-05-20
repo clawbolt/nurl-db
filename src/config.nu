@@ -18,6 +18,7 @@ $ `stdlib/core/string.nu`
     i log_file_max
     DurabilityPolicy durability
     StorageEngine engine
+    b production
 }
 
 @ durability_name DurabilityPolicy d → s {
@@ -41,6 +42,7 @@ $ `stdlib/core/string.nu`
         1048576
         @ DurabilityPolicy { Sync }
         @ StorageEngine { Legacy }
+        F
     }
 }
 

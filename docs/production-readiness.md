@@ -1,0 +1,33 @@
+# PageV2 Production Readiness
+
+`PageV2` is moving toward a limited production profile, but the current package still treats it as opt-in. This document tracks the supported production-shaped contract as it hardens.
+
+## Current Production Guard
+
+The production profile is enabled with `EnvConfig.production = T`. A production open currently requires:
+
+- `StorageEngine { PageV2 }`
+- `DurabilityPolicy { Sync }`
+- a compatible `MANIFEST`
+- exclusive ownership of the environment home through `owner.lock`
+
+Unsupported production combinations fail before mutable storage opens. The legacy engine, `WriteNoSync`, and `NoSync` do not carry a production-readiness claim.
+
+Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites it as `state=clean`. Reopening a dirty but otherwise compatible manifest is allowed so recovery can inspect the WAL/page state before the next clean close.
+
+## Current Failure Classes
+
+- `DbProductionProfile`: the caller requested production mode with an unsupported engine or durability policy.
+- `DbManifestMismatch`: the environment manifest is missing required production identity data or does not match the requested profile.
+- `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
+
+## Still Required Before Real Production Use
+
+- page-file-authoritative recovery rather than checkpoint snapshot authority
+- production B+tree page allocation, overflow values, delete safety, and structural verification
+- stronger read/cursor isolation semantics
+- record/page cleaner and space reuse
+- verify, backup, salvage, stats, and compatibility tooling
+- deterministic fault matrix expansion, randomized crash testing, fuzzing, and soak gates
+
+Until those gates are met, use the production flag as a contract guard and test target, not as a blanket production endorsement.

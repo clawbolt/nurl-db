@@ -170,7 +170,7 @@ stateDiagram-v2
 
 ## Implementation Units
 
-- [ ] **Unit 1: Production Contract, Environment Lock, and Manifest**
+- [x] **Unit 1: Production Contract, Environment Lock, and Manifest**
 
 **Goal:** Define and enforce the production profile before deeper engine changes make unsafe usage harder to unwind.
 
