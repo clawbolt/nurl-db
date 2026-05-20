@@ -31,6 +31,6 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 - stronger serializable or MVCC isolation beyond the current no-wait lock model, latest-visible transaction reads, and stable snapshot cursors
 - record-level compaction beyond the current explicit WAL-file cleaner and checkpoint-safe page-id reuse
 - verify, backup, salvage, stats, and compatibility tooling
-- deterministic fault matrix expansion, randomized crash testing, fuzzing, and soak gates
+- longer release-candidate soak windows, persisted failing-seed corpus management, and future backup/restore fault gates after Unit 7 adds backup APIs
 
 Until those gates are met, use the production flag as a contract guard and test target, not as a blanket production endorsement.

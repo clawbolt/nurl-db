@@ -686,7 +686,7 @@ $ `nurl-db/src/page_btree.nu`
             ?? lsn_r {
                 F e → ^ @ !i NurlDbErr { F e }
                 T lsn → {
-                    : !v NurlDbErr sy ( log_sync log )
+                    : !v NurlDbErr sy ( log_checkpoint_sync log )
                     ?? sy {
                         T _ → ^ @ !i NurlDbErr { T lsn }
                         F e → ^ @ !i NurlDbErr { F e }
@@ -736,7 +736,7 @@ $ `nurl-db/src/page_btree.nu`
             ?? lsn_r {
                 F e → ^ @ !i NurlDbErr { F e }
                 T lsn → {
-                    : !v NurlDbErr sy ( log_sync log )
+                    : !v NurlDbErr sy ( log_checkpoint_sync log )
                     ?? sy {
                         T _ → {
                             ( page_alloc_publish_retired allocator )

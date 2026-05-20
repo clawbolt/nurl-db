@@ -24,7 +24,7 @@
 - `WriteNoSync`: records are appended but not forced through `fsync` on every write. Process restart may recover more than a power-loss model would guarantee.
 - `NoSync`: fastest and weakest mode. It is useful for tests and experiments, not durable-commit promises.
 
-Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, ambiguous commit sync, post-commit apply failure, failed checkpoint append, and failed page writes.
+Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, ambiguous commit sync, post-commit apply failure, failed checkpoint append/sync, manifest write failure, lock cleanup failure, cleaner retirement interruption, failed page writes/syncs, close failure, and corrupt-tail recovery.
 
 `PageV2` checkpoints run catalog structural verification, flush dirty B+tree pages to `pages-v2.ndp`, then append a version `4` root-map checkpoint. The checkpoint payload publishes durable roots, the allocation frontier, and reusable page ids that were retired before the checkpoint boundary. A verification failure refuses to write the page file or append a checkpoint record. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` and `3` root maps remain readable only as compatibility bridges; version `2` derives the allocator frontier from per-database metadata and version `3` has no durable free-list payload.
 
@@ -100,6 +100,10 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_wal_ordering_test.nu`
 - `tests/fault_injection_test.nu`
 - `tests/page_crash_matrix_test.nu`
+- `tests/page_model_oracle_test.nu`
+- `tests/page_randomized_ops_test.nu`
+- `tests/page_corruption_matrix_test.nu`
 - `tests/run_crash_safety.sh`
+- `tests/run_soak.sh`
 
-`tests/run_crash_safety.sh` is intentionally separate from the fast suite. It compiles `tests/crash_worker.nu` and runs the worker repeatedly to verify that durable committed data survives reopen while uncommitted writes stay absent.
+`tests/run_crash_safety.sh` is intentionally separate from the fast suite. It compiles `tests/crash_worker.nu` and runs a reproducible seed corpus to verify that durable committed data survives reopen while uncommitted writes stay absent. `tests/run_soak.sh` adds a configurable randomized model/worker loop for longer local or release-candidate runs. The current matrix is documented in `docs/test-matrix.md`.

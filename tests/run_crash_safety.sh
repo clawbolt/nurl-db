@@ -10,6 +10,7 @@ RUNTIME="$WORKSPACE/nurl-repo/stdlib/runtime.o"
 WORKDIR="$PKG_DIR/build/crash"
 IMPORT_ROOT="$PKG_DIR/build/import-root"
 CLANG="${CLANG:-clang}"
+SEEDS="${NURL_DB_CRASH_SEEDS:-17 42 99 123 2026}"
 
 mkdir -p "$WORKDIR" "$IMPORT_ROOT"
 rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"
@@ -23,6 +24,7 @@ rm -f "$ll" "$bin"
 ( cd "$IMPORT_ROOT" && "$NURLC" "nurl-db/tests/crash_worker.nu" > "$ll" )
 "$CLANG" -O2 -flto "$ll" "$RUNTIME" -lm -lpthread -o "$bin"
 
-for _ in 1 2 3 4 5; do
-    ( cd "$IMPORT_ROOT" && "$bin" )
+for seed in $SEEDS; do
+    echo "crash-safety seed=$seed"
+    ( cd "$IMPORT_ROOT" && "$bin" "$seed" )
 done

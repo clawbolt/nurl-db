@@ -1,0 +1,73 @@
+# PageV2 Test Matrix
+
+This matrix is the current release-gate surface for `PageV2` hardening. It is not a production endorsement by itself; it records the deterministic and randomized evidence expected before broader production claims.
+
+## Commands
+
+Fast deterministic suite:
+
+```sh
+tests/run_tests.sh
+```
+
+Crash/reopen seed corpus:
+
+```sh
+tests/run_crash_safety.sh
+```
+
+Short randomized soak:
+
+```sh
+tests/run_soak.sh
+```
+
+The seed lists are reproducible:
+
+```sh
+NURL_DB_CRASH_SEEDS="17 42 99 123 2026" tests/run_crash_safety.sh
+NURL_DB_SOAK_ITERATIONS=10 NURL_DB_SOAK_SEEDS="17 42 99 123 2026" tests/run_soak.sh
+```
+
+## Deterministic Fault Points
+
+| Fault point | Current coverage |
+| --- | --- |
+| `wal-append` | `tests/fault_injection_test.nu`, `tests/page_txn_failure_test.nu` |
+| `wal-sync` | `tests/page_txn_sync_failure_test.nu` |
+| `page-write` | `tests/page_crash_matrix_test.nu` |
+| `page-sync` | `tests/fault_injection_test.nu` |
+| `checkpoint-append` | `tests/fault_injection_test.nu` |
+| `checkpoint-sync` | `tests/fault_injection_test.nu` |
+| `recovery-read` | `tests/page_recovery_corruption_test.nu` |
+| `tail-truncate` | `tests/log_test.nu`, `tests/page_corruption_matrix_test.nu` |
+| `close` | `tests/page_close_failure_test.nu` |
+| `page-flush` | `tests/page_cache_test.nu` |
+| `commit-apply` | `tests/page_txn_apply_failure_test.nu` |
+| `cleaner-delete` | `tests/page_log_archive_test.nu` |
+| `manifest-write` | `tests/fault_injection_test.nu` |
+| `lock-cleanup` | `tests/fault_injection_test.nu` |
+| `backup` | Reserved for Unit 7 when the backup API exists. |
+
+## Logical Correctness
+
+- `tests/page_model_oracle_test.nu` compares `PageV2` public API behavior against a small in-memory ordered KV model across puts, deletes, committed transactions, aborted transactions, checkpoint, and reopen.
+- `tests/page_randomized_ops_test.nu` runs deterministic seed-driven operation histories over put, delete, transaction commit/abort, checkpoint, clean, cursor scan, and reopen.
+- `tests/engine_differential_test.nu` keeps overlapping legacy and `PageV2` semantics aligned while `PageV2` remains opt-in.
+
+## Corruption Classes
+
+`tests/page_corruption_matrix_test.nu` classifies the first corruption gates:
+
+- appended partial WAL tail: recoverable by truncating to the last valid record
+- corrupted WAL record: hard checksum or format failure
+- corrupted root page: hard page-format failure
+- mismatched production manifest: `DbManifestMismatch`
+
+Future salvage tooling belongs to Unit 7; Unit 6 only classifies these failures and ensures they do not silently turn into mixed committed state.
+
+## Crash And Soak Gates
+
+`tests/crash_worker.nu` accepts a numeric seed and returns a nonzero exit code if durable committed data is missing or uncommitted transaction data appears after reopen. `tests/run_crash_safety.sh` runs the default seed corpus and prints each seed before execution.
+
+`tests/run_soak.sh` compiles the randomized model test and crash worker once, then runs both across a configurable iteration count and seed corpus. The default is intentionally short enough for local use; release candidates should raise `NURL_DB_SOAK_ITERATIONS` and keep any failing seed in the command output.

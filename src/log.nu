@@ -510,6 +510,13 @@ $ `nurl-db/src/format.nu`
     }
 }
 
+@ log_checkpoint_sync LogManager lm → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_checkpoint_sync ) ) {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
+    ^ ( log_sync lm )
+}
+
 @ __log_rotate_if_needed LogManager lm i record_len → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
     ? & > . st current_offset 0 > + . st current_offset record_len . st log_file_max {

@@ -432,7 +432,7 @@ stateDiagram-v2
 
 **Progress note:** Complete for the production-readiness plan. `PageV2` now routes `env_clean` through `src/page_cleaner.nu`, which verifies the live catalog, validates the latest page-checkpoint boundary, runs recovery preflight from the durable root map/page file plus WAL, then delegates to conservative file-granular WAL retirement. `RecoveryInfo` recognizes page checkpoints, cleaner stats report retained WAL files, checkpoint file, page-file bytes, and free/retired page counts, and `fault_cleaner_delete` models interrupted log retirement. Added coverage in `tests/page_checkpoint_retention_test.nu`, `tests/page_cleaner_test.nu`, `tests/page_space_reuse_test.nu`, and `tests/page_log_archive_test.nu`. Record-level compaction and numeric space-amplification targets remain Unit 8/release-gate work.
 
-- [ ] **Unit 6: Deterministic Fault Matrix, Fuzzing, and Crash Soak Gates**
+- [x] **Unit 6: Deterministic Fault Matrix, Fuzzing, and Crash Soak Gates**
 
 **Goal:** Turn current fault tests into a production release gate with model-based correctness and repeatable long-run evidence.
 
@@ -476,6 +476,8 @@ stateDiagram-v2
 **Verification:**
 - Production readiness requires deterministic matrix pass plus a documented soak duration and seed corpus.
 - Failures produce actionable diagnostics instead of silent data loss.
+
+**Progress note:** Complete for the production-readiness plan. The fault vocabulary now names WAL append/sync, page write/sync, checkpoint append/sync, recovery read, tail truncate, close, page flush, commit apply, cleaner delete, manifest write, lock cleanup, and a reserved backup point. Checkpoint sync and manifest write failures are wired into the storage path, lock cleanup can be faulted deterministically, and the fast suite covers the expanded matrix. Added model-oracle, randomized operation, and corruption-matrix tests in `tests/page_model_oracle_test.nu`, `tests/page_randomized_ops_test.nu`, and `tests/page_corruption_matrix_test.nu`. `tests/crash_worker.nu` now accepts reproducible seeds, `tests/run_crash_safety.sh` runs a named seed corpus, `tests/run_soak.sh` runs configurable randomized model plus crash-worker loops, and `docs/test-matrix.md` documents commands, seed controls, and coverage. The `backup` fault remains reserved until Unit 7 introduces a backup API.
 
 - [ ] **Unit 7: Operational Tools: Verify, Backup, Salvage, Metrics, and Diagnostics**
 

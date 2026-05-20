@@ -20,7 +20,8 @@ Implemented:
 - Same-process duplicate `env_open` protection for the same home directory
 - Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
-- Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
+- Deterministic fault-injection tests for WAL, checkpoint, page I/O, manifest, lock cleanup, cleaner, close, and recovery boundaries
+- Model-oracle, randomized operation, corruption-matrix, crash-safety, and soak harnesses for the `PageV2` hardening path
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
@@ -34,7 +35,7 @@ Intentionally omitted for now:
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
 - Cleaner-driven space compaction, numeric space-amplification targets, and production performance claims
-- `PageV2` log cleaning and record-level compaction
+- Record-level compaction and numeric space-amplification targets
 
 ## Layout
 
@@ -60,6 +61,7 @@ Intentionally omitted for now:
 - `src/cleaner.nu`: conservative log utilization and file retirement
 - `src/bind.nu`: string and integer convenience bindings
 - `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
+- `docs/test-matrix.md`: current deterministic fault, randomized, corruption, crash, and soak gates
 - `tests/`: package-local deterministic tests
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs

@@ -260,6 +260,9 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ manifest_write_state EnvConfig cfg s state → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_manifest_write ) ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
     : String path ( manifest_file_path ( string_data . cfg home ) )
     : String payload ( manifest_payload_state cfg state )
     : !v IoErr wr ( write_file ( string_data path ) ( string_data payload ) )
@@ -1099,7 +1102,7 @@ $ `nurl-db/src/cleaner.nu`
             ?? append_r {
                 F e → ^ @ !i NurlDbErr { F e }
                 T lsn → {
-                    : !v NurlDbErr sync_r ( log_sync . st log )
+                    : !v NurlDbErr sync_r ( log_checkpoint_sync . st log )
                     ?? sync_r {
                         F e → ^ @ !i NurlDbErr { F e }
                         T _ → ^ @ !i NurlDbErr { T lsn }

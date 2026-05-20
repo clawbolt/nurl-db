@@ -71,6 +71,9 @@
 @ fault_page_flush → i { ^ 10 }
 @ fault_commit_apply → i { ^ 11 }
 @ fault_cleaner_delete → i { ^ 12 }
+@ fault_manifest_write → i { ^ 13 }
+@ fault_lock_cleanup → i { ^ 14 }
+@ fault_backup → i { ^ 15 }
 
 @ fault_reset → v {
     = __fault_point ( fault_none )
