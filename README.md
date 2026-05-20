@@ -20,6 +20,7 @@ Implemented:
 - Same-process duplicate `env_open` protection for the same home directory
 - Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
+- Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 
 Intentionally omitted for now:
 
@@ -34,6 +35,7 @@ Intentionally omitted for now:
 ## Layout
 
 - `src/db.nu`: public umbrella import
+- `src/fault.nu`: package-owned fault-injection vocabulary for tests
 - `src/engine.nu`: storage engine selection helpers
 - `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
@@ -51,6 +53,7 @@ Intentionally omitted for now:
 - `src/cleaner.nu`: conservative log utilization and file retirement
 - `src/bind.nu`: string and integer convenience bindings
 - `tests/`: package-local deterministic tests
+- `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
 
 ## Usage

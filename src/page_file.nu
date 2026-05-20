@@ -90,6 +90,9 @@ $ `nurl-db/src/page_format.nu`
     ? < . p page_id 0 {
         ^ @ !v NurlDbErr { F @ NurlDbErr { DbPageIdMismatch } }
     } {}
+    ? ( fault_should_fail ( fault_page_write ) ) {
+        ^ @ !v NurlDbErr { F ( __page_file_io ) }
+    } {}
     : !( Vec u ) NurlDbErr encoded_r ( page_encode p . st page_size )
     ?? encoded_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -109,6 +112,9 @@ $ `nurl-db/src/page_format.nu`
     : *PageFileState st # *PageFileState . pf ctl
     ? < page_id 0 {
         ^ @ !Page NurlDbErr { F @ NurlDbErr { DbPageIdMismatch } }
+    } {}
+    ? ( fault_should_fail ( fault_recovery_read ) ) {
+        ^ @ !Page NurlDbErr { F ( __page_file_io ) }
     } {}
     : i off ( __page_file_offset . st page_size page_id )
     : !( Vec u ) IoErr read_r ( durable_file_read_at . st file off . st page_size )
@@ -144,6 +150,9 @@ $ `nurl-db/src/page_format.nu`
 
 @ page_file_sync PageFile pf → !v NurlDbErr {
     : *PageFileState st # *PageFileState . pf ctl
+    ? ( fault_should_fail ( fault_page_sync ) ) {
+        ^ @ !v NurlDbErr { F ( __page_file_io ) }
+    } {}
     : !v IoErr sy ( durable_file_sync . st file )
     ?? sy {
         T _ → ^ @ !v NurlDbErr { T 0 }
@@ -153,6 +162,9 @@ $ `nurl-db/src/page_format.nu`
 
 @ page_file_close PageFile pf → !v NurlDbErr {
     : *PageFileState st # *PageFileState . pf ctl
+    ? ( fault_should_fail ( fault_close ) ) {
+        ^ @ !v NurlDbErr { F ( __page_file_io ) }
+    } {}
     : !v IoErr sy ( durable_file_sync . st file )
     : ~ b sync_ok T
     ?? sy { T _ → {} F _ → = sync_ok F }

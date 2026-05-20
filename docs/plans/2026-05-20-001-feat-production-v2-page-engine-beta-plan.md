@@ -438,7 +438,7 @@ stateDiagram-v2
 - A package user can select v2 through configuration and keep using the same public API.
 - Supported operation sequences produce matching visible state between legacy and v2.
 
-- [ ] **Unit 7: Deterministic Fault Injection and Crash-Safety Harness**
+- [x] **Unit 7: Deterministic Fault Injection and Crash-Safety Harness**
 
 **Goal:** Add the verification infrastructure that makes crash-safety the first v2 release gate.
 

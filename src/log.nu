@@ -449,6 +449,11 @@ $ `nurl-db/src/format.nu`
                 }
                 T file → {
                     ? == . scan partial_tail 1 {
+                        ? ( fault_should_fail ( fault_tail_truncate ) ) {
+                            ( durable_file_close file )
+                            ( log_scan_result_free scan )
+                            ^ @ !LogManager NurlDbErr { F ( __db_io ) }
+                        } {}
                         : !v IoErr trunc_r ( durable_file_truncate file offset )
                         ?? trunc_r {
                             T _ → {}
@@ -477,6 +482,9 @@ $ `nurl-db/src/format.nu`
 
 @ log_close LogManager lm → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? ( fault_should_fail ( fault_close ) ) {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
     : !v IoErr sync_r ( durable_file_sync . st file )
     ?? sync_r { T _ → {} F _ → {} }
     : !v IoErr close_r ( durable_file_close . st file )
@@ -492,6 +500,9 @@ $ `nurl-db/src/format.nu`
 
 @ log_sync LogManager lm → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? ( fault_should_fail ( fault_wal_sync ) ) {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
     : !v IoErr sync_r ( durable_file_sync . st file )
     ?? sync_r {
         T _ → ^ @ !v NurlDbErr { T 0 }
@@ -523,6 +534,20 @@ $ `nurl-db/src/format.nu`
     : NdbRecord rec @ NdbRecord { kind lsn txn_id db_id payload }
     : ( Vec u ) encoded ( format_encode_record rec )
     : i record_len ( vec_len [u] encoded )
+    : ~ b checkpoint_kind F
+    ? | == kind ( ndb_record_checkpoint ) == kind ( ndb_record_page_checkpoint ) {
+        = checkpoint_kind T
+    } {}
+    ? ( fault_should_fail ( fault_wal_append ) ) {
+        ( vec_free [u] encoded )
+        ^ @ !i NurlDbErr { F ( __db_io ) }
+    } {}
+    ? checkpoint_kind {
+        ? ( fault_should_fail ( fault_checkpoint_append ) ) {
+            ( vec_free [u] encoded )
+            ^ @ !i NurlDbErr { F ( __db_io ) }
+        } {}
+    } {}
     : !v NurlDbErr rot ( __log_rotate_if_needed lm record_len )
     ?? rot {
         F e → {
@@ -540,6 +565,9 @@ $ `nurl-db/src/format.nu`
             = . st next_lsn + . st next_lsn 1
             ?? . st durability {
                 Sync → {
+                    ? ( fault_should_fail ( fault_wal_sync ) ) {
+                        ^ @ !i NurlDbErr { F ( __db_io ) }
+                    } {}
                     : !v IoErr sy ( durable_file_sync . st file )
                     ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F ( __db_io ) } }
                 }

@@ -7,6 +7,7 @@ All paths in this package assume the workspace root contains both `nurl-repo/` a
 The first package layer contains only shared vocabulary:
 
 - `src/errors.nu`: package-owned error enum and messages
+- `src/fault.nu`: package-owned fault-injection vocabulary for deterministic tests
 - `src/config.nu`: environment configuration, durability policy names, and storage engine selector
 - `src/engine.nu`: small helpers for dispatching by selected storage engine
 - `src/page_engine.nu`: entry points for the opt-in experimental v2 page engine
@@ -43,6 +44,8 @@ The first v2 storage primitives are deliberately below the B+tree layer. `page_f
 `page_catalog.nu` and `page_recovery.nu` connect the v2 structures to the existing WAL. V2 uses a distinct `page-checkpoint` log record whose payload begins with `NCP2`, carries catalog metadata, root/next-page metadata, and snapshot entries for the current experimental recovery path. Recovery loads the newest valid v2 checkpoint, rebuilds any transaction write sets that were still pending at that boundary, then replays later WAL records. Transactional records remain private until a commit record is seen; uncommitted and aborted write sets are discarded. This gives the v2 modules a crash-safety-shaped replay path before they are routed through the public environment API.
 
 The public API dispatcher now routes `PageV2` database operations to `PageCatalog` and page-backed B+trees while keeping handle ownership rules unchanged. `transaction_put` and `transaction_delete` still append WAL records and keep writes private; `transaction_commit` applies the committed write set to the selected engine. `cursor_open` creates a v2 snapshot cursor over the page-backed tree when the database belongs to a `PageV2` environment, and the legacy sorted-tree cursor remains the default for legacy environments.
+
+Fault injection is disabled by default and exists only for deterministic verification. The fault vocabulary is package-owned in `src/fault.nu`, while the current implementation state lives in the always-loaded error module to stay below NURL's import-graph lexer limit. WAL append/sync, checkpoint append, page write/sync, tail truncate, recovery read, and close hooks can be armed by tests to force one boundary failure and then automatically reset.
 
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 
