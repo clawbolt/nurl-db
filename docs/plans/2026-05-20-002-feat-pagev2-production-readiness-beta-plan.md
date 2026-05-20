@@ -60,7 +60,7 @@ That milestone has now landed as an experimental opt-in engine. However, the cur
 - `src/env.nu`: Public API dispatch, environment lifecycle, child-handle accounting, transaction lifecycle, checkpoint and cleaner entry points.
 - `src/log.nu`: `.ndb` append-only WAL, LSN allocation, log scanning, tail truncation, sync behavior, and per-file scan metadata.
 - `src/page_format.nu`, `src/page_file.nu`, `src/page_cache.nu`: Page encoding, durable page I/O, dirty tracking, and current multiple-readers-or-one-writer gate.
-- `src/page_alloc.nu`, `src/page_btree.nu`, `src/page_cursor.nu`: Current page allocator primitive, recursive multi-level page-backed ordered index, overflow chains, structural verifier, snapshot cursor, copy-on-write point updates, no-split inserts, split propagation, non-empty deletes, empty-leaf collapse, root-only compression, and conservative leaf/internal sibling merge/redistribution; explicit space-utilization policy remains open.
+- `src/page_alloc.nu`, `src/page_btree.nu`, `src/page_cursor.nu`: Current page allocator primitive, recursive multi-level page-backed ordered index, overflow chains, structural verifier, snapshot cursor, copy-on-write point updates, no-split inserts, split propagation, non-empty deletes, empty-leaf collapse, root-only compression, conservative leaf/internal sibling merge/redistribution, and no-mergeable-sibling space policy verification.
 - `src/page_catalog.nu`, `src/page_recovery.nu`: Current v2 catalog/checkpoint payload and checkpoint-aware WAL replay.
 - `src/fault.nu`, `src/errors.nu`: Current fault-injection vocabulary and global fault state.
 - `tests/page_*`, `tests/fault_injection_test.nu`, `tests/page_crash_matrix_test.nu`, `tests/run_crash_safety.sh`: Existing deterministic and crash-safety coverage to extend.
@@ -271,7 +271,7 @@ stateDiagram-v2
 - The page file can stand as the durable tree body, with WAL replay applying only the required delta after a checkpoint.
 - Format compatibility and failure behavior are documented before the production label changes.
 
-- [ ] **Unit 3: Production B+tree Structure and Page Allocation**
+- [x] **Unit 3: Production B+tree Structure and Page Allocation**
 
 **Goal:** Replace the current minimal single-level page-backed ordered index with a production-capable B+tree core.
 
@@ -293,6 +293,7 @@ stateDiagram-v2
 - Test: `tests/page_btree_leaf_merge_test.nu`
 - Test: `tests/page_btree_leaf_redistribute_test.nu`
 - Test: `tests/page_btree_internal_rebalance_test.nu`
+- Test: `tests/page_btree_space_policy_test.nu`
 - Test: `tests/page_btree_cow_split_test.nu`
 - Test: `tests/page_btree_delete_test.nu`
 - Test: `tests/page_alloc_test.nu`
@@ -311,7 +312,7 @@ stateDiagram-v2
 - Add structural verification helpers that walk roots, internal separators, leaf ordering, page IDs, free-list invariants, and overflow chains.
 - Define copy-on-write versus in-place update boundaries before enabling free-page reuse. If a page can be visible to an active reader or a checkpoint root, replacement must create a new safe version or be blocked by the read/write gate.
 
-**Progress note:** Multi-level pages, overflow chains, environment-scoped page allocation across named databases, recovery-enforced catalog structural verification, checkpoint structural preflight, checkpoint-published free-page reuse, copy-on-write point updates, no-split inserts, split propagation, non-empty deletes, empty-leaf collapse, root-only compression, conservative leaf/internal sibling merge/redistribution, and child-height verification have landed. Unit 3 remains open for explicit space-utilization policy, cleaner-integrated space compaction, and final production performance behavior.
+**Progress note:** Multi-level pages, overflow chains, environment-scoped page allocation across named databases, recovery-enforced catalog structural verification, checkpoint structural preflight, checkpoint-published free-page reuse, copy-on-write point updates, no-split inserts, split propagation, non-empty deletes, empty-leaf collapse, root-only compression, conservative leaf/internal sibling merge/redistribution, child-height verification, and no-mergeable-sibling space policy verification have landed. Unit 3 is complete for the production-readiness plan; cleaner-integrated compaction belongs to Unit 5 and final performance behavior belongs to Unit 8.
 
 **Execution note:** Test-first around structural invariants. B+tree changes can appear correct under small examples while violating recovery or cursor invariants.
 

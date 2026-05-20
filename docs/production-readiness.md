@@ -23,7 +23,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 
 ## Still Required Before Real Production Use
 
-- incremental B+tree split propagation, merge/rebalance, cleaner-driven space compaction, and performance bounds
+- cleaner-driven space compaction, numeric space-amplification targets, and performance bounds
 - first-class operational verify wired through the environment API
 - stronger read/cursor isolation semantics
 - record/page cleaner and space reuse

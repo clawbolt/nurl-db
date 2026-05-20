@@ -9,7 +9,7 @@
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
-- The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, and reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
+- The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
 
@@ -49,7 +49,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no Berkeley DB or JE file-format compatibility
 - no HA, replication, elections, or network restore
 - no multi-process shared access protocol
-- no explicit space-utilization target, record-level cleaner, or production space-amplification claim
+- no record-level cleaner or production space-amplification claim
 - no performance claim for large databases
 
 ## Verification
@@ -69,6 +69,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_btree_leaf_merge_test.nu`
 - `tests/page_btree_leaf_redistribute_test.nu`
 - `tests/page_btree_internal_rebalance_test.nu`
+- `tests/page_btree_space_policy_test.nu`
 - `tests/page_btree_cow_split_test.nu`
 - `tests/page_btree_delete_test.nu`
 - `tests/page_btree_overflow_test.nu`
