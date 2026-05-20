@@ -9,7 +9,7 @@ The first package layer contains only shared vocabulary:
 - `src/errors.nu`: package-owned error enum and messages
 - `src/config.nu`: environment configuration, durability policy names, and storage engine selector
 - `src/engine.nu`: small helpers for dispatching by selected storage engine
-- `src/page_engine.nu`: placeholder for the opt-in experimental v2 page engine
+- `src/page_engine.nu`: entry points for the opt-in experimental v2 page engine
 - `src/page_format.nu`: experimental v2 fixed-page format, validation, and checksum helpers
 - `src/page_file.nu`: durable positional page-file helpers for the v2 engine
 - `src/page_cache.nu`: v2 in-process page cache, dirty tracking, and multiple-readers-or-one-writer gate
@@ -32,7 +32,7 @@ The current storage layer adds:
 - `src/cleaner.nu`: explicit checkpoint-based log utilization and safe file retirement
 - `src/bind.nu`: convenience string and integer bindings layered over raw byte buffers
 
-`EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. Until the page-backed engine is implemented, opening with `PageV2` returns `DbEngineUnavailable`; it does not silently fall back to the legacy engine and does not register the environment as open.
+`EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. It opens through the same public environment, database, transaction, cursor, and binding APIs, but keeps separate v2 catalog/recovery state internally instead of silently falling back to the legacy engine.
 
 The first v2 storage primitives are deliberately below the B+tree layer. `page_format.nu` defines fixed-size page encoding for leaf and internal pages with independent magic/version/type/page-id/LSN/checksum validation. `page_file.nu` stores page id `N` at byte offset `N * page_size` inside `pages-v2.ndp`, using durable positional reads, writes, sync, truncate, and close. These helpers do not allocate pages, publish roots, or perform recovery yet; later v2 units layer those semantics on top.
 
@@ -41,6 +41,8 @@ The first v2 storage primitives are deliberately below the B+tree layer. `page_f
 `page_btree.nu` is the first page-backed ordered index slice. It stores leaf/internal page payloads in `PageCache`, keeps a root page id, supports put/get/delete, root split into an internal root, and ordered cursor snapshots through `page_cursor.nu`. The current implementation is intentionally rebuild-first and single-level-internal for the crash-safety milestone; it proves page/cache/cursor semantics without claiming final Berkeley DB-style incremental split propagation, merge/rebalance, freelist reuse, overflow pages, or performance behavior.
 
 `page_catalog.nu` and `page_recovery.nu` connect the v2 structures to the existing WAL. V2 uses a distinct `page-checkpoint` log record whose payload begins with `NCP2`, carries catalog metadata, root/next-page metadata, and snapshot entries for the current experimental recovery path. Recovery loads the newest valid v2 checkpoint, rebuilds any transaction write sets that were still pending at that boundary, then replays later WAL records. Transactional records remain private until a commit record is seen; uncommitted and aborted write sets are discarded. This gives the v2 modules a crash-safety-shaped replay path before they are routed through the public environment API.
+
+The public API dispatcher now routes `PageV2` database operations to `PageCatalog` and page-backed B+trees while keeping handle ownership rules unchanged. `transaction_put` and `transaction_delete` still append WAL records and keep writes private; `transaction_commit` applies the committed write set to the selected engine. `cursor_open` creates a v2 snapshot cursor over the page-backed tree when the database belongs to a `PageV2` environment, and the legacy sorted-tree cursor remains the default for legacy environments.
 
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 

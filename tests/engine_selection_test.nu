@@ -11,6 +11,11 @@ $ `stdlib/std/fs.nu`
         ( string_free p )
         = k + k 1
     }
+    : String page_path ( page_file_path dir )
+    ? ( file_exists ( string_data page_path ) ) {
+        : !v IoErr _ ( file_delete ( string_data page_path ) )
+    } {}
+    ( string_free page_path )
     ? ( file_exists dir ) {
         : !v IoErr _ ( dir_remove dir )
     } {}
@@ -56,18 +61,15 @@ $ `stdlib/std/fs.nu`
         : !Environment NurlDbErr v2_open ( env_open cfg )
         ?? v2_open {
             T env2 → {
-                ( nurl_print `page-v2 unexpected ok\n` )
-                : !v NurlDbErr _ ( env_close env2 )
-                = exit_code 20
+                ( nurl_print `page-v2-open ok\n` )
+                : !v NurlDbErr closed2 ( env_close env2 )
+                ?? closed2 { T _ → {} F _ → = exit_code 20 }
             }
             F e → {
                 ( nurl_print `page-v2 ` )
                 ( nurl_print ( ndb_err_msg e ) )
                 ( nurl_print `\n` )
-                ?? e {
-                    DbEngineUnavailable → {}
-                    _ → = exit_code 21
-                }
+                = exit_code 21
             }
         }
     } {}

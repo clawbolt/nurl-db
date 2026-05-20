@@ -127,6 +127,18 @@ $ `nurl-db/src/page_btree.nu`
     ^ @ ?String { F ( string_new ) }
 }
 
+@ page_catalog_database_id PageCatalog catalog s name → ?i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : i idx ( __page_catalog_find_name catalog name )
+    ? < idx 0 { ^ @ ?i { F 0 } } {}
+    : ?PageCatalogDb got ( vec_get [PageCatalogDb] . st dbs idx )
+    ?? got {
+        T db → ^ @ ?i { T . db db_id }
+        F _ → {}
+    }
+    ^ @ ?i { F 0 }
+}
+
 @ page_catalog_ensure_db PageCatalog catalog i db_id s name → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_id catalog db_id )

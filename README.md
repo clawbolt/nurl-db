@@ -19,6 +19,7 @@ Implemented:
 - String and integer binding helpers in `src/bind.nu`
 - Same-process duplicate `env_open` protection for the same home directory
 - Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
+- Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
 
 Intentionally omitted for now:
 
@@ -27,14 +28,14 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A real page-cache-backed B+tree; the current tree is an API-stable sorted in-memory index
-- The experimental `PageV2` engine is selectable but intentionally returns `DbEngineUnavailable` until the page engine lands
+- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, overflow pages, and page-file-root recovery
+- `PageV2` log cleaning and record-level compaction
 
 ## Layout
 
 - `src/db.nu`: public umbrella import
 - `src/engine.nu`: storage engine selection helpers
-- `src/page_engine.nu`: experimental v2 page engine placeholder
+- `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
@@ -67,11 +68,11 @@ Open an environment and database:
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
 
-`env_config_default` uses the legacy storage engine. The experimental page-backed v2 engine is opt-in and not implemented yet:
+`env_config_default` uses the legacy storage engine. The experimental page-backed v2 engine is opt-in:
 
 ```nu
 = . cfg engine @ StorageEngine { PageV2 }
-: !Environment NurlDbErr opened ( env_open cfg ) // DbEngineUnavailable for now
+: !Environment NurlDbErr opened ( env_open cfg )
 ```
 
 The raw storage API uses owned `Vec[u]` buffers:

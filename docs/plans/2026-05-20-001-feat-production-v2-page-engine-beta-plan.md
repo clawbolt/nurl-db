@@ -391,7 +391,7 @@ stateDiagram-v2
 - v2 recovery can rebuild a valid B+tree from checkpoint plus WAL replay.
 - Checkpoint and WAL ordering are documented clearly enough for future cleaner/freelist work.
 
-- [ ] **Unit 6: Public API Parity, Transactions, and Differential Tests**
+- [x] **Unit 6: Public API Parity, Transactions, and Differential Tests**
 
 **Goal:** Make v2 usable through the existing public API semantics behind the explicit engine selector and prove parity for the supported ordered-KV workload.
 
