@@ -165,7 +165,7 @@ flowchart LR
 
 ## Implementation Units
 
-- [ ] **Unit 1: Coverage Profiles and Case Ledger**
+- [x] **Unit 1: Coverage Profiles and Case Ledger**
 
 **Goal:** Establish a shared definition of test cases, coverage profiles, and count reporting before multiplying the suite.
 
@@ -177,6 +177,7 @@ flowchart LR
 - Create: `tests/page_test_profiles.nu`
 - Create: `tests/page_case_ledger.nu`
 - Create: `tests/run_coverage_matrix.sh`
+- Test: `tests/page_case_ledger_test.nu`
 - Modify: `tests/run_tests.sh`
 - Modify: `tests/run_soak.sh`
 - Modify: `tests/run_crash_safety.sh`

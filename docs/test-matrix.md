@@ -22,6 +22,15 @@ Short randomized soak:
 tests/run_soak.sh
 ```
 
+Coverage profile entry point:
+
+```sh
+tests/run_coverage_matrix.sh
+NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+```
+
+The coverage runner is the planned 50x gate. It uses ledger-backed case counts as matrix tests are added, with `docs/test-coverage-50x.md` as the canonical definition of counted cases and category floors.
+
 The seed lists are reproducible:
 
 ```sh

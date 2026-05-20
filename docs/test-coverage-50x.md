@@ -1,0 +1,38 @@
+# PageV2 50x Test Coverage
+
+This document defines the PageV2 50x coverage gate. The gate is about logical scenario cases, not test-file count.
+
+## Profiles
+
+| Profile | Purpose |
+| --- | --- |
+| `fast` | Default developer feedback. Runs deterministic tests and reports ledger-backed cases where available. |
+| `extended` | Adds crash-safety and short soak coverage. |
+| `soak` | Emphasizes replayable random and crash histories. |
+| `release` | Runs all coverage phases and must satisfy the 50x total and category floors before release evidence can cite it. |
+
+## Case Definition
+
+A counted case must have:
+
+- a reproducible case id or profile/seed/history tuple
+- an expected terminal class
+- at least one meaningful assertion over durable state, visible state, error class, or operational output
+
+Cases are grouped into these categories: logical model, deterministic API/B+tree/transaction, durability fault, crash/replay, corruption/recovery, operations/scale, and regression corpus.
+
+## Initial Floor
+
+The current suite has 84 `*_test.nu` files. Until the ledger can compute a richer measured baseline, the release profile uses a conservative floor:
+
+```text
+84 * 50 = 4200 logical cases
+```
+
+The release profile must also satisfy category floors. This prevents easy put/get loops from filling the headline number while leaving crash, corruption, cleaner, or operations coverage thin.
+
+## Runner
+
+Use `tests/run_coverage_matrix.sh` as the coverage entry point. It uses `NURL_DB_COVERAGE_PROFILE` to choose `fast`, `extended`, `soak`, or `release`.
+
+The runner is intentionally staged. Early implementation units add the ledger and profile plumbing; later units expand the actual matrix families until the release profile satisfies the documented floor.

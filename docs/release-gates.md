@@ -24,6 +24,7 @@ Required gates:
 | Crash-safety seed corpus | `tests/run_crash_safety.sh` | Required for every candidate |
 | Randomized soak | `tests/run_soak.sh` | Required for every candidate |
 | Benchmark baseline | `tests/run_benchmarks.sh` | Required for every candidate |
+| 50x coverage profile | `NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh` | Required after the 50x coverage plan lands |
 | Verify/backup/restore | `tests/verify_test.nu`, `tests/backup_restore_test.nu`, examples | Required for every candidate |
 | Compatibility policy | `tests/compatibility_policy_test.nu`, `docs/compatibility.md` | Required for every candidate |
 | Default engine unchanged | `tests/default_engine_policy_test.nu` | Required until a separate default-switch plan lands |
