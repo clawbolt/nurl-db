@@ -884,6 +884,19 @@ $ `nurl-db/src/page_cache.nu`
     ^ page_id
 }
 
+@ __page_btree_retire_page_ids PageBtree tree ( Vec i ) page_ids → v {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    : ~ i k 0
+    ~ < k ( vec_len [i] page_ids ) {
+        : ?i got ( vec_get [i] page_ids k )
+        ?? got {
+            T page_id → ( page_alloc_retire . st allocator page_id )
+            F _ → {}
+        }
+        = k + k 1
+    }
+}
+
 @ page_btree_flush_dirty PageBtree tree PageFile pf → !i NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
     ^ ( page_cache_flush_dirty . st cache pf )
@@ -1028,20 +1041,40 @@ $ `nurl-db/src/page_cache.nu`
 
 @ __page_btree_rebuild PageBtree tree ( Vec PageBtreeEntry ) entries → !v NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
+    : ( Vec i ) old_pages ( vec_new [i] )
+    : !v NurlDbErr old_ids ( page_btree_collect_page_ids tree old_pages )
+    ?? old_ids {
+        F e → {
+            ( vec_free [i] old_pages )
+            ^ @ !v NurlDbErr { F e }
+        }
+        T _ → {}
+    }
     ( page_cache_free . st cache )
     = . st cache ( page_cache_new )
     : i count ( vec_len [PageBtreeEntry] entries )
     ? <= count 2 {
         : !( Vec u ) NurlDbErr payload_r ( __page_btree_encode_leaf_for_tree tree entries 0 count )
         ?? payload_r {
-            F e → ^ @ !v NurlDbErr { F e }
+            F e → {
+                ( vec_free [i] old_pages )
+                ^ @ !v NurlDbErr { F e }
+            }
             T payload → {
                 : i new_root_id ( __page_btree_take_page_id tree )
                 : Page root @ Page { new_root_id ( page_kind_leaf ) 0 payload }
                 : !v NurlDbErr put_r ( page_cache_insert_dirty . st cache root )
                 ( vec_free [u] payload )
-                ?? put_r { T _ → {} F e → ^ @ !v NurlDbErr { F e } }
+                ?? put_r {
+                    T _ → {}
+                    F e → {
+                        ( vec_free [i] old_pages )
+                        ^ @ !v NurlDbErr { F e }
+                    }
+                }
                 = . st root_page_id new_root_id
+                ( __page_btree_retire_page_ids tree old_pages )
+                ( vec_free [i] old_pages )
                 ^ @ !v NurlDbErr { T 0 }
             }
         }
@@ -1056,6 +1089,7 @@ $ `nurl-db/src/page_cache.nu`
         ?? payload_r {
             F e → {
                 ( __page_btree_children_free children )
+                ( vec_free [i] old_pages )
                 ^ @ !v NurlDbErr { F e }
             }
             T payload → {
@@ -1066,6 +1100,7 @@ $ `nurl-db/src/page_cache.nu`
                 ?? put_r {
                     F e → {
                         ( __page_btree_children_free children )
+                        ( vec_free [i] old_pages )
                         ^ @ !v NurlDbErr { F e }
                     }
                     T _ → {}
@@ -1092,6 +1127,7 @@ $ `nurl-db/src/page_cache.nu`
                 F e → {
                     ( __page_btree_children_free parents )
                     ( __page_btree_children_free children )
+                    ( vec_free [i] old_pages )
                     ^ @ !v NurlDbErr { F e }
                 }
                 T payload → {
@@ -1103,6 +1139,7 @@ $ `nurl-db/src/page_cache.nu`
                         F e → {
                             ( __page_btree_children_free parents )
                             ( __page_btree_children_free children )
+                            ( vec_free [i] old_pages )
                             ^ @ !v NurlDbErr { F e }
                         }
                         T _ → {}
@@ -1124,6 +1161,7 @@ $ `nurl-db/src/page_cache.nu`
     ?? root_payload_r {
         F e → {
             ( __page_btree_children_free children )
+            ( vec_free [i] old_pages )
             ^ @ !v NurlDbErr { F e }
         }
         T root_payload → {
@@ -1135,9 +1173,14 @@ $ `nurl-db/src/page_cache.nu`
             ?? put_root {
                 T _ → {
                     = . st root_page_id new_root_id
+                    ( __page_btree_retire_page_ids tree old_pages )
+                    ( vec_free [i] old_pages )
                     ^ @ !v NurlDbErr { T 0 }
                 }
-                F e → ^ @ !v NurlDbErr { F e }
+                F e → {
+                    ( vec_free [i] old_pages )
+                    ^ @ !v NurlDbErr { F e }
+                }
             }
         }
     }

@@ -7,7 +7,7 @@
 - `PageV2` uses the same public `Environment`, `Database`, `Transaction`, `Cursor`, and binding helpers as the legacy engine.
 - `Sync` durability asks WAL append paths to sync before returning success. A committed transaction whose commit record was durably appended can be recovered from WAL replay.
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
-- Recovery loads the newest valid v2 `page-checkpoint` record. Current version `3` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier, restore pending transaction write sets at that boundary, and replay later WAL records.
+- Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, and reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
@@ -21,7 +21,7 @@
 
 Checkpoints always force a log sync because they publish a recovery boundary. Fault tests cover failed commit append, failed checkpoint append, and failed page writes.
 
-`PageV2` checkpoints run catalog structural verification, flush dirty B+tree pages to `pages-v2.ndp`, then append a version `3` root-map checkpoint. A verification failure refuses to write the page file or append a checkpoint record. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` root maps remain readable only as a compatibility bridge and derive the allocator frontier from their per-database metadata.
+`PageV2` checkpoints run catalog structural verification, flush dirty B+tree pages to `pages-v2.ndp`, then append a version `4` root-map checkpoint. The checkpoint payload publishes durable roots, the allocation frontier, and reusable page ids that were retired before the checkpoint boundary. A verification failure refuses to write the page file or append a checkpoint record. A root-map recovery failure in the referenced page file is treated as corruption, not repaired from snapshot data. Version `2` and `3` root maps remain readable only as compatibility bridges; version `2` derives the allocator frontier from per-database metadata and version `3` has no durable free-list payload.
 
 ## Production Profile Guard
 
@@ -49,7 +49,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no Berkeley DB or JE file-format compatibility
 - no HA, replication, elections, or network restore
 - no multi-process shared access protocol
-- no published free-page reuse, merge/rebalance, incremental split propagation, or record-level cleaner
+- no merge/rebalance, incremental split propagation, record-level cleaner, or production space-amplification claim
 - no performance claim for large databases
 
 ## Verification
@@ -68,6 +68,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_multi_database_test.nu`
 - `tests/page_catalog_verify_test.nu`
 - `tests/page_alloc_test.nu`
+- `tests/page_freelist_checkpoint_test.nu`
 - `tests/page_cursor_stability_test.nu`
 - `tests/page_structural_verify_test.nu`
 - `tests/page_wal_ordering_test.nu`
