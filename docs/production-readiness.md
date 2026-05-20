@@ -21,7 +21,7 @@ The current named profile is `page-v2-limited-production-2026-05`. Its workload 
 - values up to 4,096 bytes
 - explicit operational use of checkpoint, clean, verify, backup, restore, and salvage procedures
 
-Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites it as `state=clean`. Reopening a dirty but otherwise compatible manifest is allowed so recovery can inspect the WAL/page state before the next clean close.
+Production open marks `MANIFEST` as `state=dirty`. A successful close normally rewrites it as `state=clean`. If the clean-marker write itself fails, close still succeeds with a dirty manifest because dirty reopen is the documented recovery path. Reopening a dirty but otherwise compatible manifest is allowed so recovery can inspect the WAL/page state before the next clean close.
 
 ## Current Failure Classes
 
@@ -30,7 +30,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close rewrites i
 - `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
 - `DbDurabilityAmbiguous`: a log record was appended but the following sync failed, so process-restart visibility and power-loss durability are intentionally reported as different claims.
 - `DbRecoveryRequired`: a commit record is visible in WAL but the live page tree could not be updated safely, so mutating work must stop until close/reopen recovery replays the authoritative log.
-- `DbIo` from `env_close`: close did not complete, so the environment handle remains owned by the caller and can be closed again after the transient failure clears.
+- `DbIo` from `env_close`: close did not complete before ownership could be released, so the environment handle remains owned by the caller and can be closed again after the transient failure clears. A production clean-marker write failure is handled as a dirty-close fallback and does not return `DbIo`.
 
 ## Completed Gates
 

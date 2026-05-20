@@ -130,7 +130,7 @@ The binding helpers allocate and free those buffers for common scalar cases:
 
 String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`. Free cursor, transaction, and database handles before closing their environment; `env_close` returns `DbHandleOpen` while child handles are still live.
 
-If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds.
+If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds. If only the production manifest clean-marker write fails during close, nurl-db leaves the manifest dirty, releases the owner lock, and returns success so the next open runs the normal recovery path.
 
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 

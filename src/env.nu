@@ -1133,7 +1133,7 @@ $ `nurl-db/src/cleaner.nu`
                 : !v NurlDbErr clean_r ( manifest_write_state . st config `clean` )
                 ?? clean_r {
                     T _ → {}
-                    F e → { = clean_ok F = clean_err e }
+                    F _ → {}
                 }
             } {}
             ( env_owner_lock_release . st owner_lock )
