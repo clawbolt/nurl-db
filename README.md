@@ -17,11 +17,12 @@ Implemented:
 - Durable checkpoint snapshot records
 - Conservative explicit log cleaning via `env_clean`
 - String and integer binding helpers in `src/bind.nu`
+- Same-process duplicate `env_open` protection for the same home directory
 
 Intentionally omitted for now:
 
 - Berkeley DB Java Edition API or file-format compatibility
-- Multi-process environment locking
+- Multi-process environment locking; the current guard is process-local only
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
@@ -76,6 +77,8 @@ String getters return an owned `String`; call `string_free` when done. Raw gette
 
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 
+Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.
+
 ## Running
 
 Build NURL first from the adjacent `nurl-repo/` checkout, then run package tests:
@@ -98,7 +101,7 @@ Examples can be compiled with the same import-root convention used by `tests/run
 
 `env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
 
-`env_clean env` writes a fresh checkpoint, syncs it, then deletes only log files whose file id is lower than the checkpoint file. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
+`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
 
 ## File Format
 

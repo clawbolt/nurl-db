@@ -42,6 +42,24 @@ $ `stdlib/std/fs.nu`
             ( nurl_print `env1 next ` )
             ( nurl_print ( nurl_str_int ( env_next_lsn env1 ) ) )
             ( nurl_print `\n` )
+            : !Environment NurlDbErr dupr ( env_open cfg )
+            ?? dupr {
+                T dup → {
+                    ( nurl_print `duplicate-open unexpected\n` )
+                    : !v NurlDbErr dup_close ( env_close dup )
+                    ?? dup_close { T _ → {} F _ → {} }
+                    : !v NurlDbErr cdup ( env_close env1 )
+                    ?? cdup { T _ → {} F _ → {} }
+                    ( env_config_free cfg )
+                    ( cleanup_env_dir dir )
+                    ^ 10
+                }
+                F e → {
+                    ( nurl_print `duplicate-open ` )
+                    ( nurl_print ( ndb_err_msg e ) )
+                    ( nurl_print `\n` )
+                }
+            }
             : !v NurlDbErr c1 ( env_close env1 )
             ?? c1 { T _ → ( nurl_print `env1 close ok\n` ) F e → { ( nurl_print `env1 close err ` ) ( nurl_print ( ndb_err_msg e ) ) ( nurl_print `\n` ) } }
         }

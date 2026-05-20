@@ -6,14 +6,14 @@ $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`
 
-: CleanerFileUtilization {
+pub : CleanerFileUtilization {
     i file_id
     i byte_count
     i live_bytes
     i obsolete_bytes
 }
 
-: CleanerStats {
+pub : CleanerStats {
     i files_before
     i files_after
     i bytes_before
@@ -45,7 +45,7 @@ $ `nurl-db/src/recovery.nu`
     ^ @ !i NurlDbErr { T total }
 }
 
-@ cleaner_file_utilization_home s home → !( Vec CleanerFileUtilization ) NurlDbErr {
+pub @ cleaner_file_utilization_home s home → !( Vec CleanerFileUtilization ) NurlDbErr {
     : !RecoveryInfo NurlDbErr info_r ( recovery_inspect_home home )
     ?? info_r {
         F e → ^ @ !( Vec CleanerFileUtilization ) NurlDbErr { F e }
@@ -118,7 +118,7 @@ $ `nurl-db/src/recovery.nu`
     }
 }
 
-@ cleaner_retire_before_checkpoint s home i checkpoint_file i checkpoint_lsn → !CleanerStats NurlDbErr {
+@ __cleaner_retire_before_checkpoint_file s home i checkpoint_file i checkpoint_lsn → !CleanerStats NurlDbErr {
     ? <= checkpoint_lsn 0 {
         ^ @ !CleanerStats NurlDbErr { F @ NurlDbErr { DbBadFormat } }
     } {}
@@ -216,6 +216,28 @@ $ `nurl-db/src/recovery.nu`
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+pub @ cleaner_retire_before_checkpoint_lsn s home i checkpoint_lsn → !CleanerStats NurlDbErr {
+    ? <= checkpoint_lsn 0 {
+        ^ @ !CleanerStats NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    : !RecoveryInfo NurlDbErr info_r ( recovery_inspect_home home )
+    ?? info_r {
+        F e → ^ @ !CleanerStats NurlDbErr { F e }
+        T info → {
+            ? != . info latest_checkpoint_lsn checkpoint_lsn {
+                ^ @ !CleanerStats NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+            : !i NurlDbErr file_r ( log_record_file_for_lsn home checkpoint_lsn )
+            ?? file_r {
+                F e → ^ @ !CleanerStats NurlDbErr { F e }
+                T checkpoint_file → {
+                    ^ ( __cleaner_retire_before_checkpoint_file home checkpoint_file checkpoint_lsn )
                 }
             }
         }

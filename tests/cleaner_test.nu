@@ -178,7 +178,7 @@ $ `stdlib/core/vec.nu`
     : ( Vec u ) key ( bytes_from_str `key` )
     : ( Vec u ) temp_key ( bytes_from_str `temp` )
 
-    : !CleanerStats NurlDbErr no_cp ( cleaner_retire_before_checkpoint dir 1 0 )
+    : !CleanerStats NurlDbErr no_cp ( cleaner_retire_before_checkpoint_lsn dir 0 )
     ?? no_cp {
         T stats → ( print_cleaner_stats stats `retire-no-checkpoint unexpected` )
         F e → {

@@ -14,6 +14,7 @@
     DbBadFormat
     DbLockConflict
     DbTxnClosed
+    DbEnvOpen
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -27,5 +28,6 @@
         DbBadFormat → `bad format`
         DbLockConflict → `lock conflict`
         DbTxnClosed → `transaction closed`
+        DbEnvOpen → `environment already open`
     }
 }

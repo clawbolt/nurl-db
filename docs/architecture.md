@@ -23,6 +23,8 @@ The current storage layer adds:
 - `src/cleaner.nu`: explicit checkpoint-based log utilization and safe file retirement
 - `src/bind.nu`: convenience string and integer bindings layered over raw byte buffers
 
+Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
+
 Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous.
 
 Database `put`, `get`, and `delete` are currently autocommit operations. Writes append package-owned put/delete records to the log, then update the in-memory tree. Reopening an environment replays catalog and data records to rebuild visible state. The tree module is intentionally a small sorted-index slice first; replacing its internals with a real high-fanout B+tree should not change the public database or cursor API.
@@ -31,7 +33,7 @@ Transactions use deterministic no-wait record locks keyed by database id and byt
 
 Checkpoints are durable snapshot records. A checkpoint captures the current catalog, visible tree contents, and next id counters; environment open restores the newest checkpoint snapshot first, then replays only later records. Checkpoint creation is rejected while write locks exist so no transaction can commit after the checkpoint with pre-checkpoint write records that would otherwise be skipped. Checkpoint writes force a log sync even when normal write durability is `NoSync`, because checkpoints are recovery and cleaner safety boundaries.
 
-Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint` deletes only files with ids lower than the checkpoint file. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same conservative rule.
+Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint_lsn` derives the checkpoint file from the checkpoint LSN before deleting only lower-numbered files. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same conservative rule.
 
 The public API is byte-first. `database_get`, `cursor_key`, and `cursor_value` return owned `Vec[u]` copies that callers must free. `database_get_str` and `transaction_get_str` return owned `String` values. Environment handles are closed with `env_close`; database, transaction, and cursor handles are freed with `database_free`, `transaction_free`, and `cursor_free`.
 
