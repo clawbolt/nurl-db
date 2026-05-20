@@ -531,7 +531,7 @@ stateDiagram-v2
 
 **Progress note:** Complete for the production-readiness plan. Added `src/verify.nu`, `src/stats.nu`, `src/backup.nu`, and `src/salvage.nu` through the public umbrella import. `verify_home`/`env_verify` validate manifest, WAL, durable page-catalog recovery, tree/catalog structure, and the conservative space policy. `stats_home`/`env_stats` report WAL, checkpoint, page, cleaner, lock, handle, and recovery-required counters. `backup_home`/`restore_home` implement close-required copy-and-verify semantics for manifest/page/log files. `salvage_home` is read-only and can fall back to WAL-only replay when the page file is damaged. Added operational tests, examples, and docs in `tests/verify_test.nu`, `tests/backup_restore_test.nu`, `tests/salvage_test.nu`, `tests/stats_test.nu`, `examples/verify.nu`, `examples/backup_restore.nu`, `docs/operations.md`, and `docs/troubleshooting.md`.
 
-- [ ] **Unit 8: Performance Baselines, Compatibility Policy, and Production Release Gate**
+- [x] **Unit 8: Performance Baselines, Compatibility Policy, and Production Release Gate**
 
 **Goal:** Decide when `PageV2` can be used for limited production, then when it can become the default engine.
 
@@ -577,6 +577,8 @@ stateDiagram-v2
 **Verification:**
 - The repository can point to a concrete production-readiness checklist rather than a vague maturity claim.
 - `PageV2` can be promoted only within the documented supported profile.
+
+**Progress note:** Complete for the production-readiness plan. Added executable benchmark support in `tests/page_benchmark_worker.nu` and `tests/run_benchmarks.sh`, with the current local baseline captured in `docs/benchmarks.md`. Added `docs/compatibility.md` for package-owned manifest/WAL/page/checkpoint compatibility and `docs/release-gates.md` for the named limited-production and default-engine candidate profiles. Added `tests/default_engine_policy_test.nu` to keep the default engine as legacy and `tests/compatibility_policy_test.nu` to validate current format constants and manifest mismatch behavior. Updated `nurl.toml`, `src/config.nu`, `README.md`, `docs/production-v2.md`, and `docs/production-readiness.md` to name `page-v2-limited-production-2026-05`, document workload bounds, and keep default promotion as a separate future decision.
 
 ## System-Wide Impact
 

@@ -1,6 +1,8 @@
 # PageV2 Production Boundary
 
-`PageV2` is an experimental, opt-in storage engine for nurl-db. It is the path toward a production-grade embedded ordered key/value store, but it is not the default engine and it is not Berkeley DB or Berkeley DB Java Edition compatible.
+`PageV2` is an opt-in storage engine for nurl-db. It now has a narrow limited-production candidate profile, but it is not the default engine and it is not Berkeley DB or Berkeley DB Java Edition compatible.
+
+The current limited profile is `page-v2-limited-production-2026-05`: `PageV2`, `Sync`, `EnvConfig.production = T`, single owner, ordered KV workloads up to 10,000 records, keys up to 256 bytes, and values up to 4,096 bytes. Anything outside that profile remains experimental.
 
 ## Current Guarantees
 
@@ -18,6 +20,7 @@
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
 - The staged production profile requires `PageV2` plus `Sync`, validates a package manifest, and holds an owner lock while the environment is open.
+- Default engine selection remains `Legacy`. Promoting `PageV2` to default requires the separate default-engine candidate gates in `docs/release-gates.md`.
 
 ## Durability Modes
 
@@ -58,7 +61,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no HA, replication, elections, or network restore
 - no multi-process shared access protocol
 - no record-level cleaner or production space-amplification claim; current cleaning is conservative WAL-file retirement plus checkpoint-safe page-id reuse
-- no performance claim for large databases
+- no performance claim for large or GB-scale databases
 
 ## Verification
 
@@ -68,6 +71,12 @@ Operational entry points:
 - `stats_home` / `env_stats`: WAL, checkpoint, page, cleaner, lock, handle, and recovery-required counters
 - `backup_home` / `restore_home`: close-required copy of manifest/page/log files plus target verification
 - `salvage_home`: read-only best-effort export from durable recovery or WAL-only replay
+
+Release and performance docs:
+
+- `docs/benchmarks.md`: benchmark command, local baseline, and limited workload bounds
+- `docs/compatibility.md`: manifest/WAL/page/checkpoint compatibility policy
+- `docs/release-gates.md`: limited-production and default-engine candidate gates
 
 Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slice is covered by:
 
@@ -111,6 +120,8 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_model_oracle_test.nu`
 - `tests/page_randomized_ops_test.nu`
 - `tests/page_corruption_matrix_test.nu`
+- `tests/compatibility_policy_test.nu`
+- `tests/default_engine_policy_test.nu`
 - `tests/verify_test.nu`
 - `tests/backup_restore_test.nu`
 - `tests/salvage_test.nu`

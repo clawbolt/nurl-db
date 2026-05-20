@@ -1,8 +1,8 @@
 # nurl-db
 
-`nurl-db` is an experimental, clean-room, Berkeley DB Java Edition-inspired embedded key/value store written in NURL.
+`nurl-db` is a clean-room, Berkeley DB Java Edition-inspired embedded key/value store written in NURL.
 
-It is not Oracle Berkeley DB, not file-format compatible with Berkeley DB Java Edition, and not a production database. The current goal is to provide a small NURL-native storage engine for studying environment handles, named databases, ordered keys, transactions, checkpoints, recovery, and log cleaning.
+It is not Oracle Berkeley DB and is not file-format compatible with Berkeley DB Java Edition. The legacy engine remains the default. `PageV2` now has a narrow limited-production candidate profile, but nurl-db is not a general-purpose production database and should not be used outside the documented profile.
 
 ## Status
 
@@ -23,6 +23,7 @@ Implemented:
 - Deterministic fault-injection tests for WAL, checkpoint, page I/O, manifest, lock cleanup, cleaner, close, and recovery boundaries
 - Model-oracle, randomized operation, corruption-matrix, crash-safety, and soak harnesses for the `PageV2` hardening path
 - Operational `PageV2` helpers for verify, close-required backup/restore, read-only salvage export, and stats/diagnostics
+- Benchmark runner, compatibility policy, and release-gate documentation for the limited `PageV2` production candidate
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
@@ -35,8 +36,7 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- Cleaner-driven space compaction, numeric space-amplification targets, and production performance claims
-- Record-level compaction and numeric space-amplification targets
+- Cleaner-driven record compaction, GB-scale claims, online backup, and default-engine promotion
 
 ## Layout
 
@@ -67,6 +67,9 @@ Intentionally omitted for now:
 - `src/bind.nu`: string and integer convenience bindings
 - `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
 - `docs/test-matrix.md`: current deterministic fault, randomized, corruption, crash, and soak gates
+- `docs/benchmarks.md`: current benchmark command and local baseline
+- `docs/compatibility.md`: package-owned manifest/WAL/page/checkpoint compatibility rules
+- `docs/release-gates.md`: limited-production and default-engine candidate gates
 - `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
 - `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
@@ -104,7 +107,7 @@ The staged production profile is stricter. It must explicitly select `PageV2`, `
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
 
-That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`.
+That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`. The current named profile is `page-v2-limited-production-2026-05`; it is limited to single-owner ordered KV workloads up to 10,000 records, 256-byte keys, and 4,096-byte values.
 
 See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 
@@ -169,6 +172,8 @@ Examples can be compiled with the same import-root convention used by `tests/run
 
 See `docs/operations.md` and `docs/troubleshooting.md` for procedures and failure handling.
 
+`tests/run_benchmarks.sh` records the current small-corpus benchmark baseline for put/get/update/delete/scan/transaction/checkpoint/recovery/verify/backup/restore. See `docs/benchmarks.md`.
+
 ## File Format
 
-The on-disk formats are package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 WAL record layout and `docs/page-format.md` for the experimental v2 fixed-page format.
+The on-disk formats are package-owned and versioned. Back up and verify before opening an environment with a newer package version; downgrades are unsupported unless a release explicitly says otherwise. See `docs/format.md`, `docs/page-format.md`, and `docs/compatibility.md`.
