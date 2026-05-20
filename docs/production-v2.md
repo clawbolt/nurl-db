@@ -12,6 +12,7 @@
 - If the commit record is visible in WAL but applying the committed write set to the live `PageV2` tree fails, `transaction_commit` returns `DbRecoveryRequired`. The transaction is closed, locks are released, further mutating API calls are rejected, and the environment should be closed and reopened so WAL recovery becomes the authority.
 - If `env_close` fails while closing the log, the environment handle remains owned by the caller. The process-local registry and production owner lock are retained, so duplicate opens are still rejected and a later `env_close` retry can finish the release path.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
+- `PageV2` cleaning is explicit and file-granular. It writes a fresh checkpoint, validates the live catalog, replays the checkpoint/page-file/WAL path as a preflight, deletes only WAL files before the checkpoint file, and reports retained log files, page-file bytes, and free/retired page counts. A cleaner interruption can leave either the pre-clean or partially cleaned WAL file set; recovery must still reopen from the retained checkpoint boundary.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree. A live public cursor holds a read slot, so public `PageV2` commits fail with `DbLockConflict` rather than modifying page-cache state under that cursor.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
 - Environment ownership is single-process. A second live open for the same home is rejected inside the process.
@@ -55,7 +56,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no Berkeley DB or JE file-format compatibility
 - no HA, replication, elections, or network restore
 - no multi-process shared access protocol
-- no record-level cleaner or production space-amplification claim
+- no record-level cleaner or production space-amplification claim; current cleaning is conservative WAL-file retirement plus checkpoint-safe page-id reuse
 - no performance claim for large databases
 
 ## Verification
@@ -83,6 +84,10 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_catalog_verify_test.nu`
 - `tests/page_alloc_test.nu`
 - `tests/page_freelist_checkpoint_test.nu`
+- `tests/page_checkpoint_retention_test.nu`
+- `tests/page_cleaner_test.nu`
+- `tests/page_space_reuse_test.nu`
+- `tests/page_log_archive_test.nu`
 - `tests/page_close_failure_test.nu`
 - `tests/page_lock_wait_test.nu`
 - `tests/page_reader_stability_test.nu`

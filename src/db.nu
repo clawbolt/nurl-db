@@ -11,6 +11,7 @@ $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/page_cursor.nu`
 $ `nurl-db/src/page_catalog.nu`
 $ `nurl-db/src/page_recovery.nu`
+$ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`

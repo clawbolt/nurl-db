@@ -9,6 +9,7 @@ $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
@@ -1115,6 +1116,9 @@ $ `nurl-db/src/cleaner.nu`
     ?? checkpoint_r {
         F e → ^ @ !CleanerStats NurlDbErr { F e }
         T checkpoint_lsn → {
+            ? ( engine_is_page_v2 . . st config engine ) {
+                ^ ( page_cleaner_clean_home ( string_data . . st config home ) . st page_catalog checkpoint_lsn )
+            } {}
             ^ ( cleaner_retire_before_checkpoint_lsn ( string_data . . st config home ) checkpoint_lsn )
         }
     }

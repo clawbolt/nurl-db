@@ -383,7 +383,7 @@ stateDiagram-v2
 - The supported isolation model is strong enough to document without "experimental" caveats for the limited production profile.
 - Transaction failure paths are recoverable and covered by deterministic tests.
 
-- [ ] **Unit 5: WAL, Checkpoint, Cleaner, and Space Reclamation Hardening**
+- [x] **Unit 5: WAL, Checkpoint, Cleaner, and Space Reclamation Hardening**
 
 **Goal:** Make log retention and disk-space behavior safe and bounded enough for production workloads.
 
@@ -429,6 +429,8 @@ stateDiagram-v2
 **Verification:**
 - Long-running update/delete workloads do not grow storage without bound under documented cleaner/checkpoint operation.
 - Cleanup never deletes the only recovery boundary.
+
+**Progress note:** Complete for the production-readiness plan. `PageV2` now routes `env_clean` through `src/page_cleaner.nu`, which verifies the live catalog, validates the latest page-checkpoint boundary, runs recovery preflight from the durable root map/page file plus WAL, then delegates to conservative file-granular WAL retirement. `RecoveryInfo` recognizes page checkpoints, cleaner stats report retained WAL files, checkpoint file, page-file bytes, and free/retired page counts, and `fault_cleaner_delete` models interrupted log retirement. Added coverage in `tests/page_checkpoint_retention_test.nu`, `tests/page_cleaner_test.nu`, `tests/page_space_reuse_test.nu`, and `tests/page_log_archive_test.nu`. Record-level compaction and numeric space-amplification targets remain Unit 8/release-gate work.
 
 - [ ] **Unit 6: Deterministic Fault Matrix, Fuzzing, and Crash Soak Gates**
 

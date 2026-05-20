@@ -21,6 +21,7 @@ The first package layer contains only shared vocabulary:
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/page_catalog.nu`: v2 named database catalog and versioned checkpoint payload
 - `src/page_recovery.nu`: v2 checkpoint-first, commit-aware WAL replay
+- `src/page_cleaner.nu`: v2 cleaner preflight and file-granular WAL retirement wrapper
 - `src/format.nu`: versioned log record header, payload helpers, checksum, encode/decode
 - `src/db.nu`: public umbrella import
 
@@ -66,7 +67,7 @@ Storage append failure during an explicit transaction is fatal to that transacti
 
 Checkpoints are durable snapshot records. A checkpoint captures the current catalog, visible tree contents, and next id counters; environment open restores the newest checkpoint snapshot first, then replays only later records. Checkpoint creation is rejected while write locks exist so no transaction can commit after the checkpoint with pre-checkpoint write records that would otherwise be skipped. Checkpoint writes force a log sync even when normal write durability is `NoSync`, because checkpoints are recovery and cleaner safety boundaries.
 
-Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint_lsn` derives the checkpoint file from scan metadata before deleting only lower-numbered files. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same scan-backed rule.
+Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint. Legacy cleanup then uses `cleaner_retire_before_checkpoint_lsn`, while `PageV2` routes through `page_cleaner_clean_home`: live catalog verification, latest page-checkpoint validation, recovery preflight from `pages-v2.ndp` plus remaining WAL, and only then file-granular log retirement. Files at or after the checkpoint file are retained, even if they contain some older records. Cleaner stats report WAL bytes, retained log files, checkpoint file, page-file bytes, and checkpoint-published free/retired page counts. `cleaner_file_utilization_home` reports live/obsolete bytes using that same scan-backed file boundary.
 
 The public API is byte-first. `database_get`, `cursor_key`, and `cursor_value` return owned `Vec[u]` copies that callers must free. `database_get_str` and `transaction_get_str` return owned `String` values. Environment handles are closed with `env_close`; database, transaction, and cursor handles are freed with `database_free`, `transaction_free`, and `cursor_free`. Environment state owns the underlying catalog, trees, locks, and log, so child handles are registered against their parent environment. `env_close` returns `DbHandleOpen` while any database, transaction, or cursor handle is still live, preventing environment memory from being freed out from under child handles.
 

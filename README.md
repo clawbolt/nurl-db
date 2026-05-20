@@ -150,7 +150,7 @@ Examples can be compiled with the same import-root convention used by `tests/run
 
 `env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
 
-`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
+`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. For `PageV2`, cleaning first runs catalog verification and recovery preflight through the same root-map/page-file/WAL path used by reopen. Cleaner stats include retained log files, page-file bytes, and checkpoint-published free/retired page counts. This is intentionally conservative: it reduces WAL space after log rotation and safely publishes reusable page ids without claiming record-level compaction yet.
 
 ## File Format
 

@@ -95,6 +95,16 @@ $ `nurl-db/src/page_btree.nu`
     ^ ( page_alloc_retired_count . st allocator )
 }
 
+@ page_catalog_page_size PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    ^ . st page_size
+}
+
+@ page_catalog_next_page_id PageCatalog catalog → i {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    ^ ( page_alloc_next_id . st allocator )
+}
+
 @ page_catalog_next_db_id PageCatalog catalog → i {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     ^ . st next_db_id
