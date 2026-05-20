@@ -35,6 +35,8 @@ Intentionally omitted for now:
 - `src/db.nu`: public umbrella import
 - `src/engine.nu`: storage engine selection helpers
 - `src/page_engine.nu`: experimental v2 page engine placeholder
+- `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
+- `src/page_file.nu`: durable positional page-file helpers
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
@@ -118,4 +120,4 @@ Examples can be compiled with the same import-root convention used by `tests/run
 
 ## File Format
 
-The on-disk format is package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 record layout.
+The on-disk formats are package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 WAL record layout and `docs/page-format.md` for the experimental v2 fixed-page format.

@@ -207,7 +207,7 @@ sequenceDiagram
 - The current engine remains the default and observable public behavior does not regress.
 - A caller can opt into v2 explicitly without new public API families such as `page_env_open`.
 
-- [ ] **Unit 2: V2 Page Format and Page File Primitives**
+- [x] **Unit 2: V2 Page Format and Page File Primitives**
 
 **Goal:** Define the fixed-page storage contract and durable page-file primitives used by the v2 B+tree.
 

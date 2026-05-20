@@ -17,6 +17,9 @@
     DbEnvOpen
     DbHandleOpen
     DbEngineUnavailable
+    DbBadPageType
+    DbPageTooLarge
+    DbPageIdMismatch
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -33,5 +36,8 @@
         DbEnvOpen → `environment already open`
         DbHandleOpen → `child handle still open`
         DbEngineUnavailable → `storage engine unavailable`
+        DbBadPageType → `bad page type`
+        DbPageTooLarge → `page payload too large`
+        DbPageIdMismatch → `page id mismatch`
     }
 }

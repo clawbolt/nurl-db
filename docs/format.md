@@ -1,4 +1,4 @@
-# nurl-db Format
+# nurl-db WAL Format
 
 This is a package-owned experimental format. It is not Berkeley DB or Berkeley DB Java Edition compatible.
 
@@ -38,3 +38,5 @@ Payload v1 shapes:
 The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.
 
 Bindings are not separate record types. `src/bind.nu` maps strings and integers into the raw key/value byte buffers used by put/delete records. Integer bindings currently use 8-byte big-endian values and only promise cursor ordering for non-negative integers encoded through that helper.
+
+The experimental v2 page engine uses a separate fixed-page format documented in `docs/page-format.md`. The `.ndb` WAL format remains append-only record storage; page files use their own magic, version, page ids, and checksums.
