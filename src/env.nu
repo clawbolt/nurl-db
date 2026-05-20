@@ -1245,7 +1245,10 @@ $ `nurl-db/src/cleaner.nu`
     : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_commit ) . txs id 0 empty )
     ( vec_free [u] empty )
     ?? append_r {
-        F e → ^ @ !v NurlDbErr { F e }
+        F e → {
+            ( __txn_close_after_storage_failure env txs )
+            ^ @ !v NurlDbErr { F e }
+        }
         T _ → {
             : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
             ( lock_release_txn . env locks . txs id )

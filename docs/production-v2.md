@@ -7,6 +7,7 @@
 - `PageV2` uses the same public `Environment`, `Database`, `Transaction`, `Cursor`, and binding helpers as the legacy engine.
 - `Sync` durability asks WAL append paths to sync before returning success. A committed transaction whose commit record was durably appended can be recovered from WAL replay.
 - Transactional writes remain private until `transaction_commit`. `transaction_abort` and uncommitted transaction records are ignored during recovery.
+- If appending the commit record fails, the transaction is marked closed, its private write set is discarded, and its locks are released without applying those writes to the visible tree.
 - Recovery loads the newest valid v2 `page-checkpoint` record. Current version `4` checkpoints validate `pages-v2.ndp` roots instead of relying on entry snapshots, restore the environment-wide page allocation frontier and checkpoint-published free pages, restore pending transaction write sets at that boundary, and replay later WAL records.
 - Ordered cursor traversal works for supported key/value sizes through a snapshot cursor over the v2 page-backed tree.
 - The v2 tree now supports recursive multi-level leaf/internal pages, environment-wide page-id allocation across named databases, overflow pages for large values, reusable tree/catalog structural verifiers for page id duplication, cross-database page overlap, invalid child pointers, invalid overflow chains, separator ordering, leaf ordering, and cursor-visible ordering, plus a conservative no-mergeable-sibling space policy verifier.
@@ -78,6 +79,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_alloc_test.nu`
 - `tests/page_freelist_checkpoint_test.nu`
 - `tests/page_cursor_stability_test.nu`
+- `tests/page_txn_failure_test.nu`
 - `tests/page_structural_verify_test.nu`
 - `tests/page_wal_ordering_test.nu`
 - `tests/fault_injection_test.nu`

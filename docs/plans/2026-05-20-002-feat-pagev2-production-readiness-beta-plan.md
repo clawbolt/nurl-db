@@ -363,6 +363,8 @@ stateDiagram-v2
 - Keep transaction state transitions documented enough for verify/fault tests to classify active, committed-visible, aborted, failed-closed, and recovered states.
 - Keep room for full serializable or MVCC later without claiming it now.
 
+**Progress note:** Commit append failure cleanup has landed for `PageV2`: a failed commit append now closes the transaction, releases record locks, discards private writes, leaves the visible tree unchanged, and is covered by `tests/page_txn_failure_test.nu`. Remaining Unit 4 work still includes reader/write overlap semantics, commit sync ambiguity, page application failure classification, close failure behavior, and broader isolation tests.
+
 **Patterns to follow:**
 - Existing no-wait lock discipline in `src/lock.nu`.
 - Existing append-failure transaction cleanup behavior in `src/env.nu`.
