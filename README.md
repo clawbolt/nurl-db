@@ -24,7 +24,7 @@ Implemented:
 - A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
 - `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
 - `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
-- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, copy-on-write point updates, no-split inserts, split propagation, non-empty deletes, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, checkpoint-published reusable free pages, and tree/catalog structural verification helpers
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, copy-on-write point updates, no-split inserts, split propagation, delete collapse/root compression, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, checkpoint-published reusable free pages, and tree/catalog structural verification helpers
 
 Intentionally omitted for now:
 
@@ -33,7 +33,7 @@ Intentionally omitted for now:
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A production-grade high-fanout B+tree with merge/rebalance, cleaner-driven space compaction, and performance claims
+- A production-grade high-fanout B+tree with sibling redistribution, cleaner-driven space compaction, and performance claims
 - `PageV2` log cleaning and record-level compaction
 
 ## Layout

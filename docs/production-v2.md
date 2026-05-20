@@ -49,7 +49,7 @@ This is closer to a hardening milestone than a final concurrency design.
 - no Berkeley DB or JE file-format compatibility
 - no HA, replication, elections, or network restore
 - no multi-process shared access protocol
-- no merge/rebalance, record-level cleaner, or production space-amplification claim
+- no sibling redistribution policy, record-level cleaner, or production space-amplification claim
 - no performance claim for large databases
 
 ## Verification
@@ -65,6 +65,7 @@ Fast deterministic checks live in `tests/run_tests.sh`. The v2 crash-safety slic
 - `tests/page_btree_multilevel_test.nu`
 - `tests/page_btree_cow_update_test.nu`
 - `tests/page_btree_cow_insert_delete_test.nu`
+- `tests/page_btree_cow_delete_collapse_test.nu`
 - `tests/page_btree_cow_split_test.nu`
 - `tests/page_btree_delete_test.nu`
 - `tests/page_btree_overflow_test.nu`
