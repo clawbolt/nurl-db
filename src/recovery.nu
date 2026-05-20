@@ -45,60 +45,64 @@ $ `nurl-db/src/log.nu`
     }
 }
 
+@ recovery_inspect_scan LogScanResult scan → !RecoveryInfo NurlDbErr {
+    : ( Vec i ) active ( vec_new [i] )
+    : ~ i checkpoint_lsn 0
+    : ~ i checkpoint_file -1
+    : ~ i commit_lsn 0
+    : i n ( vec_len [NdbRecord] . scan records )
+    : ~ i k 0
+    ~ < k n {
+        : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
+        ?? got {
+            T rec → {
+                ? & == . rec kind ( ndb_record_txn_begin ) > . rec txn_id 0 {
+                    ( __active_add active . rec txn_id )
+                } {}
+                ? & == . rec kind ( ndb_record_commit ) > . rec txn_id 0 {
+                    ? > . rec lsn commit_lsn { = commit_lsn . rec lsn } {}
+                    ( __active_remove active . rec txn_id )
+                } {}
+                ? & == . rec kind ( ndb_record_abort ) > . rec txn_id 0 {
+                    ( __active_remove active . rec txn_id )
+                } {}
+                ? == . rec kind ( ndb_record_checkpoint ) {
+                    ? > . rec lsn checkpoint_lsn {
+                        = checkpoint_lsn . rec lsn
+                        : ?i file_opt ( vec_get [i] . scan record_files k )
+                        ?? file_opt {
+                            T fid → = checkpoint_file fid
+                            F _ → {
+                                ( vec_free [i] active )
+                                ^ @ !RecoveryInfo NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                            }
+                        }
+                    } {}
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    : RecoveryInfo info @ RecoveryInfo {
+        n
+        checkpoint_lsn
+        commit_lsn
+        ( vec_len [i] active )
+        checkpoint_file
+    }
+    ( vec_free [i] active )
+    ^ @ !RecoveryInfo NurlDbErr { T info }
+}
+
 @ recovery_inspect_home s home → !RecoveryInfo NurlDbErr {
     : !LogScanResult NurlDbErr scan_r ( log_scan_home home )
     ?? scan_r {
         F e → ^ @ !RecoveryInfo NurlDbErr { F e }
         T scan → {
-            : ( Vec i ) active ( vec_new [i] )
-            : ~ i checkpoint_lsn 0
-            : ~ i checkpoint_file -1
-            : ~ i commit_lsn 0
-            : i n ( vec_len [NdbRecord] . scan records )
-            : ~ i k 0
-            ~ < k n {
-                : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
-                ?? got {
-                    T rec → {
-                        ? & == . rec kind ( ndb_record_txn_begin ) > . rec txn_id 0 {
-                            ( __active_add active . rec txn_id )
-                        } {}
-                        ? & == . rec kind ( ndb_record_commit ) > . rec txn_id 0 {
-                            ? > . rec lsn commit_lsn { = commit_lsn . rec lsn } {}
-                            ( __active_remove active . rec txn_id )
-                        } {}
-                        ? & == . rec kind ( ndb_record_abort ) > . rec txn_id 0 {
-                            ( __active_remove active . rec txn_id )
-                        } {}
-                        ? == . rec kind ( ndb_record_checkpoint ) {
-                            ? > . rec lsn checkpoint_lsn { = checkpoint_lsn . rec lsn } {}
-                        } {}
-                    }
-                    F _ → {}
-                }
-                = k + k 1
-            }
-            : RecoveryInfo info @ RecoveryInfo {
-                n
-                checkpoint_lsn
-                commit_lsn
-                ( vec_len [i] active )
-                checkpoint_file
-            }
-            ? > checkpoint_lsn 0 {
-                : !i NurlDbErr file_r ( log_record_file_for_lsn home checkpoint_lsn )
-                ?? file_r {
-                    T fid → = . info latest_checkpoint_file fid
-                    F e → {
-                        ( vec_free [i] active )
-                        ( log_scan_result_free scan )
-                        ^ @ !RecoveryInfo NurlDbErr { F e }
-                    }
-                }
-            } {}
-            ( vec_free [i] active )
+            : !RecoveryInfo NurlDbErr info_r ( recovery_inspect_scan scan )
             ( log_scan_result_free scan )
-            ^ @ !RecoveryInfo NurlDbErr { T info }
+            ^ info_r
         }
     }
 }

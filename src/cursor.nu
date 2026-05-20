@@ -3,11 +3,16 @@
 $ `stdlib/core/vec.nu`
 $ `nurl-db/src/env.nu`
 $ `nurl-db/src/tree.nu`
+$ `nurl-db/src/page_btree.nu`
+$ `nurl-db/src/page_cursor.nu`
 
 : CursorState {
     Database db
+    s env
     i index
     b valid
+    PageCursor page_cursor
+    b page_cursor_live
 }
 
 : Cursor { s ctl }
@@ -15,12 +20,37 @@ $ `nurl-db/src/tree.nu`
 @ cursor_open Database db → Cursor {
     : *CursorState st # *CursorState ( nurl_alloc Z CursorState )
     = . st db db
+    = . st env ( __database_env_ctl db )
     = . st index 0
     = . st valid F
+    = . st page_cursor @ PageCursor { `0` }
+    = . st page_cursor_live F
+    ? ( __database_is_page_v2 db ) {
+        : ?PageBtree tree_opt ( __database_page_tree db )
+        ?? tree_opt {
+            T tree → {
+                : !PageCursor NurlDbErr cur_r ( page_cursor_open tree )
+                ?? cur_r {
+                    T pc → {
+                        = . st page_cursor pc
+                        = . st page_cursor_live T
+                    }
+                    F _ → {}
+                }
+            }
+            F _ → {}
+        }
+    } {}
+    ( __env_cursor_opened . st env )
     ^ @ Cursor { # s st }
 }
 
 @ cursor_free Cursor c → v {
+    : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        ( page_cursor_free . st page_cursor )
+    } {}
+    ( __env_cursor_closed . st env )
     ( nurl_free . c ctl )
 }
 
@@ -31,6 +61,9 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_valid Cursor c → b {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        ^ . st valid
+    } {}
     ? ! . st valid { ^ F } {}
     : ?Tree tree_opt ( __cursor_tree c )
     ?? tree_opt {
@@ -42,6 +75,10 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_first Cursor c → b {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        = . st valid ( page_cursor_first . st page_cursor )
+        ^ . st valid
+    } {}
     : ?Tree tree_opt ( __cursor_tree c )
     ?? tree_opt {
         T tree → {
@@ -59,6 +96,10 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_next Cursor c → b {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        = . st valid ( page_cursor_next . st page_cursor )
+        ^ . st valid
+    } {}
     ? ! ( cursor_valid c ) {
         = . st valid F
         ^ F
@@ -81,6 +122,10 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_prev Cursor c → b {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        = . st valid ( page_cursor_prev . st page_cursor )
+        ^ . st valid
+    } {}
     ? ! ( cursor_valid c ) { ^ F } {}
     ? > . st index 0 {
         = . st index - . st index 1
@@ -93,6 +138,10 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_seek Cursor c ( Vec u ) key → b {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        = . st valid ( page_cursor_seek . st page_cursor key )
+        ^ . st valid
+    } {}
     : ?Tree tree_opt ( __cursor_tree c )
     ?? tree_opt {
         T tree → {
@@ -111,6 +160,9 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_key Cursor c → ?( Vec u ) {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        ^ ( page_cursor_key . st page_cursor )
+    } {}
     ? ! ( cursor_valid c ) { ^ @ ?( Vec u ) { F ( vec_new [u] ) } } {}
     : ?Tree tree_opt ( __cursor_tree c )
     ?? tree_opt {
@@ -122,6 +174,9 @@ $ `nurl-db/src/tree.nu`
 
 @ cursor_value Cursor c → ?( Vec u ) {
     : *CursorState st # *CursorState . c ctl
+    ? . st page_cursor_live {
+        ^ ( page_cursor_value . st page_cursor )
+    } {}
     ? ! ( cursor_valid c ) { ^ @ ?( Vec u ) { F ( vec_new [u] ) } } {}
     : ?Tree tree_opt ( __cursor_tree c )
     ?? tree_opt {

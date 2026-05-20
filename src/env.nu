@@ -4,6 +4,10 @@ $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
 $ `nurl-db/src/config.nu`
+$ `nurl-db/src/engine.nu`
+$ `nurl-db/src/page_engine.nu`
+$ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
@@ -33,12 +37,20 @@ $ `nurl-db/src/cleaner.nu`
     LogManager log
     ( Vec DbEntry ) catalog
     ( Vec DbStore ) stores
+    PageCatalog page_catalog
     LockTable locks
     i next_db_id
     i next_txn_id
+    i open_databases
+    i open_transactions
+    i open_cursors
 }
 
 : Environment { s ctl }
+
+: ~ s __env_open_registry ``
+: ~ i __env_open_registry_count 0
+: ~ i __env_open_registry_cap 0
 
 : DatabaseState {
     s env
@@ -58,6 +70,78 @@ $ `nurl-db/src/cleaner.nu`
 
 @ __replay_txn_free ReplayTxn tx → v {
     ( txn_writes_clear . tx writes )
+}
+
+@ __env_home_copy s home → s {
+    : i n ( nurl_str_len home )
+    : s copy ( nurl_alloc + n 1 )
+    ? == # i copy 0 { ^ copy } {}
+    : *u src # *u home
+    : *u dst # *u copy
+    ? > n 0 { ( nurl_memcpy dst src n ) } {}
+    : u zero # u 0
+    = . dst n zero
+    ^ copy
+}
+
+@ __env_registry_ensure_cap → b {
+    ? == __env_open_registry_cap 0 {
+        = __env_open_registry_cap 8
+        = __env_open_registry ( nurl_zalloc * __env_open_registry_cap 8 )
+        ^ != # i __env_open_registry 0
+    } {}
+    ? < __env_open_registry_count __env_open_registry_cap {
+        ^ T
+    } {}
+    : i new_cap * __env_open_registry_cap 2
+    : s grown ( nurl_realloc __env_open_registry * new_cap 8 )
+    ? == # i grown 0 { ^ F } {}
+    = __env_open_registry grown
+    = __env_open_registry_cap new_cap
+    ^ T
+}
+
+@ __env_registry_find s home → i {
+    : ~ i k 0
+    ~ < k __env_open_registry_count {
+        : i raw ( nurl_peek __env_open_registry * k 8 )
+        ? != raw 0 {
+            ? == ( nurl_str_eq # s raw home ) 1 { ^ k } {}
+        } {}
+        = k + k 1
+    }
+    ^ -1
+}
+
+@ __env_registry_register s home → !v NurlDbErr {
+    ? >= ( __env_registry_find home ) 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbEnvOpen } }
+    } {}
+    ? ! ( __env_registry_ensure_cap ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
+    : s copy ( __env_home_copy home )
+    ? == # i copy 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
+    ( nurl_poke __env_open_registry * __env_open_registry_count 8 # i copy )
+    = __env_open_registry_count + __env_open_registry_count 1
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __env_registry_unregister s home → v {
+    : i idx ( __env_registry_find home )
+    ? >= idx 0 {
+        : i raw ( nurl_peek __env_open_registry * idx 8 )
+        ? != raw 0 { ( nurl_free # s raw ) } {}
+        : i last_idx - __env_open_registry_count 1
+        ? != idx last_idx {
+            : i last_raw ( nurl_peek __env_open_registry * last_idx 8 )
+            ( nurl_poke __env_open_registry * idx 8 last_raw )
+        } {}
+        ( nurl_poke __env_open_registry * last_idx 8 0 )
+        = __env_open_registry_count last_idx
+    } {}
 }
 
 @ __catalog_find ( Vec DbEntry ) catalog s name → ?DbEntry {
@@ -118,6 +202,9 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __apply_put *EnvState st i db_id ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    ? ( engine_is_page_v2 . . st config engine ) {
+        ^ ( page_catalog_put . st page_catalog db_id key value )
+    } {}
     : ?Tree tree_opt ( __store_find . st stores db_id )
     ?? tree_opt {
         T tree → {
@@ -129,6 +216,9 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __apply_delete *EnvState st i db_id ( Vec u ) key → !b NurlDbErr {
+    ? ( engine_is_page_v2 . . st config engine ) {
+        ^ ( page_catalog_delete . st page_catalog db_id key )
+    } {}
     : ?Tree tree_opt ( __store_find . st stores db_id )
     ?? tree_opt {
         T tree → ^ @ !b NurlDbErr { T ( tree_delete tree key ) }
@@ -360,6 +450,42 @@ $ `nurl-db/src/cleaner.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ __catalog_latest_checkpoint_index LogScanResult scan → i {
+    : i n ( vec_len [NdbRecord] . scan records )
+    : ~ i checkpoint_index -1
+    : ~ i k 0
+    ~ < k n {
+        : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
+        ?? got {
+            T rec → {
+                ? == . rec kind ( ndb_record_checkpoint ) {
+                    = checkpoint_index k
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ checkpoint_index
+}
+
+@ __catalog_load_checkpoint_at *EnvState st LogScanResult scan i checkpoint_index → !i NurlDbErr {
+    ? < checkpoint_index 0 {
+        ^ @ !i NurlDbErr { T 0 }
+    } {}
+    : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
+    ?? checkpoint_rec {
+        T rec → {
+            : !v NurlDbErr cp_r ( __checkpoint_load st . rec payload )
+            ?? cp_r {
+                F e → ^ @ !i NurlDbErr { F e }
+                T _ → ^ @ !i NurlDbErr { T . rec lsn }
+            }
+        }
+        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    }
+}
+
 @ __catalog_replay *EnvState st → !v NurlDbErr {
     : !LogScanResult NurlDbErr scan_r ( log_scan_home ( string_data . . st config home ) )
     ?? scan_r {
@@ -367,39 +493,16 @@ $ `nurl-db/src/cleaner.nu`
         T scan → {
             : ( Vec ReplayTxn ) pending ( vec_new [ReplayTxn] )
             : i n ( vec_len [NdbRecord] . scan records )
+            : !i NurlDbErr checkpoint_r ( __catalog_load_checkpoint_at st scan ( __catalog_latest_checkpoint_index scan ) )
             : ~ i checkpoint_lsn 0
-            : ~ i checkpoint_index -1
-            : ~ i ck 0
-            ~ < ck n {
-                : ?NdbRecord ck_rec_opt ( vec_get [NdbRecord] . scan records ck )
-                ?? ck_rec_opt {
-                    T ck_rec → {
-                        ? == . ck_rec kind ( ndb_record_checkpoint ) {
-                            = checkpoint_lsn . ck_rec lsn
-                            = checkpoint_index ck
-                        } {}
-                    }
-                    F _ → {}
+            ?? checkpoint_r {
+                F e → {
+                    ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                    ( log_scan_result_free scan )
+                    ^ @ !v NurlDbErr { F e }
                 }
-                = ck + ck 1
+                T lsn → = checkpoint_lsn lsn
             }
-            ? >= checkpoint_index 0 {
-                : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
-                ?? checkpoint_rec {
-                    T rec → {
-                        : !v NurlDbErr cp_r ( __checkpoint_load st . rec payload )
-                        ?? cp_r {
-                            F e → {
-                                ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
-                                ( log_scan_result_free scan )
-                                ^ @ !v NurlDbErr { F e }
-                            }
-                            T _ → {}
-                        }
-                    }
-                    F _ → {}
-                }
-            } {}
             : ~ i k 0
             ~ < k n {
                 : ?NdbRecord got ( vec_get [NdbRecord] . scan records k )
@@ -554,6 +657,8 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __database_new s env_ctl i id s name → Database {
+    : *EnvState env # *EnvState env_ctl
+    = . env open_databases + . env open_databases 1
     : *DatabaseState db # *DatabaseState ( nurl_alloc Z DatabaseState )
     = . db env env_ctl
     = . db id id
@@ -562,32 +667,85 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ env_open EnvConfig cfg → !Environment NurlDbErr {
-    : !LogManager NurlDbErr log_r ( log_open cfg )
-    ?? log_r {
+    : s home ( string_data . cfg home )
+    : !v NurlDbErr reg_r ( __env_registry_register home )
+    ?? reg_r {
         F e → ^ @ !Environment NurlDbErr { F e }
-        T log → {
-            : *EnvState st # *EnvState ( nurl_alloc Z EnvState )
-            : EnvConfig cfg_copy ( env_config_default ( string_data . cfg home ) )
-            = . cfg_copy log_file_max . cfg log_file_max
-            = . cfg_copy durability . cfg durability
-            = . st config cfg_copy
-            = . st log log
-            = . st catalog ( vec_new [DbEntry] )
-            = . st stores ( vec_new [DbStore] )
-            = . st locks ( lock_table_new )
-            = . st next_db_id 1
-            = . st next_txn_id 1
-            : !v NurlDbErr replay_r ( __catalog_replay st )
-            ?? replay_r {
-                T _ → ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
+        T _ → {
+            : !LogManager NurlDbErr log_r ( log_open cfg )
+            ?? log_r {
                 F e → {
-                    ( log_close log )
-                    ( env_config_free . st config )
-                    ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
-                    ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
-                    ( lock_table_free . st locks )
-                    ( nurl_free # s st )
+                    ( __env_registry_unregister home )
                     ^ @ !Environment NurlDbErr { F e }
+                }
+                T log → {
+                    : *EnvState st # *EnvState ( nurl_alloc Z EnvState )
+                    : EnvConfig cfg_copy ( env_config_default home )
+                    = . cfg_copy log_file_max . cfg log_file_max
+                    = . cfg_copy durability . cfg durability
+                    = . cfg_copy engine . cfg engine
+                    = . st config cfg_copy
+                    = . st log log
+                    = . st catalog ( vec_new [DbEntry] )
+                    = . st stores ( vec_new [DbStore] )
+                    : ~ PageCatalog page_catalog @ PageCatalog { `0` }
+                    : ~ b page_catalog_ok F
+                    : ~ NurlDbErr page_catalog_err @ NurlDbErr { DbBadFormat }
+                    ? ( engine_is_page_v2 . cfg engine ) {
+                        : !PageCatalog NurlDbErr recovered_r ( page_engine_recover_home home ( page_engine_default_page_size ) )
+                        ?? recovered_r {
+                            T catalog → {
+                                = page_catalog catalog
+                                = page_catalog_ok T
+                            }
+                            F e → = page_catalog_err e
+                        }
+                    } {
+                        : !PageCatalog NurlDbErr catalog_r ( page_catalog_new ( page_engine_default_page_size ) )
+                        ?? catalog_r {
+                            T catalog → {
+                                = page_catalog catalog
+                                = page_catalog_ok T
+                            }
+                            F e → = page_catalog_err e
+                        }
+                    }
+                    ? ! page_catalog_ok {
+                        ( log_close log )
+                        ( __env_registry_unregister ( string_data . . st config home ) )
+                        ( env_config_free . st config )
+                        ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
+                        ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
+                        ( nurl_free # s st )
+                        ^ @ !Environment NurlDbErr { F page_catalog_err }
+                    } {}
+                    = . st page_catalog page_catalog
+                    = . st locks ( lock_table_new )
+                    = . st next_db_id 1
+                    = . st next_txn_id 1
+                    = . st open_databases 0
+                    = . st open_transactions 0
+                    = . st open_cursors 0
+                    ? ( engine_is_page_v2 . cfg engine ) {
+                        = . st next_db_id ( page_catalog_next_db_id . st page_catalog )
+                        = . st next_txn_id ( page_catalog_next_txn_id . st page_catalog )
+                        ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
+                    } {}
+                    : !v NurlDbErr replay_r ( __catalog_replay st )
+                    ?? replay_r {
+                        T _ → ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
+                        F e → {
+                            ( log_close log )
+                            ( __env_registry_unregister ( string_data . . st config home ) )
+                            ( env_config_free . st config )
+                            ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
+                            ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
+                            ( page_catalog_free . st page_catalog )
+                            ( lock_table_free . st locks )
+                            ( nurl_free # s st )
+                            ^ @ !Environment NurlDbErr { F e }
+                        }
+                    }
                 }
             }
         }
@@ -596,13 +754,18 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_close Environment env → !v NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    ? | > . st open_databases 0 | > . st open_transactions 0 > . st open_cursors 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbHandleOpen } }
+    } {}
     : !v NurlDbErr close_r ( log_close . st log )
     ?? close_r {
         F e → ^ @ !v NurlDbErr { F e }
         T _ → {
+            ( __env_registry_unregister ( string_data . . st config home ) )
             ( env_config_free . st config )
             ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
             ( vec_free_with [DbStore] . st stores \ DbStore s → v { ( __db_store_free s ) } )
+            ( page_catalog_free . st page_catalog )
             ( lock_table_free . st locks )
             ( nurl_free . env ctl )
             ^ @ !v NurlDbErr { T 0 }
@@ -614,6 +777,10 @@ $ `nurl-db/src/cleaner.nu`
     : *EnvState st # *EnvState . env ctl
     ? > ( lock_count . st locks ) 0 {
         ^ @ !i NurlDbErr { F @ NurlDbErr { DbLockConflict } }
+    } {}
+    ? ( engine_is_page_v2 . . st config engine ) {
+        ( page_catalog_set_next_txn_id . st page_catalog . st next_txn_id )
+        ^ ( page_catalog_checkpoint . st page_catalog . st log )
     } {}
     : !( Vec u ) NurlDbErr payload_r ( __checkpoint_payload st )
     ?? payload_r {
@@ -641,14 +808,37 @@ $ `nurl-db/src/cleaner.nu`
     ?? checkpoint_r {
         F e → ^ @ !CleanerStats NurlDbErr { F e }
         T checkpoint_lsn → {
-            : i checkpoint_file ( log_current_file . st log )
-            ^ ( cleaner_retire_before_checkpoint ( string_data . . st config home ) checkpoint_file checkpoint_lsn )
+            ^ ( cleaner_retire_before_checkpoint_lsn ( string_data . . st config home ) checkpoint_lsn )
         }
     }
 }
 
 @ env_open_database Environment env s name → !Database NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    ? ( engine_is_page_v2 . . st config engine ) {
+        : ?i existing_id ( page_catalog_database_id . st page_catalog name )
+        ?? existing_id {
+            T id → ^ @ !Database NurlDbErr { T ( __database_new . env ctl id name ) }
+            F _ → {}
+        }
+        : i id ( page_catalog_next_db_id . st page_catalog )
+        : ( Vec u ) payload ( format_payload_db_create id name )
+        : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_db_create ) 0 id payload )
+        ( vec_free [u] payload )
+        ?? append_r {
+            F e → ^ @ !Database NurlDbErr { F e }
+            T _ → {
+                : !v NurlDbErr ensure_r ( page_catalog_ensure_db . st page_catalog id name )
+                ?? ensure_r {
+                    F e → ^ @ !Database NurlDbErr { F e }
+                    T _ → {
+                        = . st next_db_id ( page_catalog_next_db_id . st page_catalog )
+                        ^ @ !Database NurlDbErr { T ( __database_new . env ctl id name ) }
+                    }
+                }
+            }
+        }
+    } {}
     : ?DbEntry found ( __catalog_find . st catalog name )
     ?? found {
         T e → ^ @ !Database NurlDbErr { T ( __database_new . env ctl . e id ( string_data . e name ) ) }
@@ -678,14 +868,47 @@ $ `nurl-db/src/cleaner.nu`
 
 @ database_free Database db → v {
     : *DatabaseState st # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . st env
+    ? > . env open_databases 0 {
+        = . env open_databases - . env open_databases 1
+    } {}
     ( string_free . st name )
     ( nurl_free . db ctl )
+}
+
+@ __database_env_ctl Database db → s {
+    : *DatabaseState st # *DatabaseState . db ctl
+    ^ . st env
+}
+
+@ __env_cursor_opened s env_ctl → v {
+    : *EnvState env # *EnvState env_ctl
+    = . env open_cursors + . env open_cursors 1
+}
+
+@ __env_cursor_closed s env_ctl → v {
+    : *EnvState env # *EnvState env_ctl
+    ? > . env open_cursors 0 {
+        = . env open_cursors - . env open_cursors 1
+    } {}
 }
 
 @ __database_tree Database db → ?Tree {
     : *DatabaseState dbs # *DatabaseState . db ctl
     : *EnvState env # *EnvState . dbs env
     ^ ( __store_find . env stores . dbs id )
+}
+
+@ __database_is_page_v2 Database db → b {
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . dbs env
+    ^ ( engine_is_page_v2 . . env config engine )
+}
+
+@ __database_page_tree Database db → ?PageBtree {
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . dbs env
+    ^ ( page_catalog_tree . env page_catalog . dbs id )
 }
 
 @ transaction_begin Environment env → !Transaction NurlDbErr {
@@ -703,6 +926,7 @@ $ `nurl-db/src/cleaner.nu`
             = . tx id txn_id
             = . tx active T
             = . tx writes ( vec_new [TxnWrite] )
+            = . st open_transactions + . st open_transactions 1
             ^ @ !Transaction NurlDbErr { T @ Transaction { # s tx } }
         }
     }
@@ -710,6 +934,12 @@ $ `nurl-db/src/cleaner.nu`
 
 @ __txn_state Transaction tx → *TransactionState {
     ^ # *TransactionState . tx ctl
+}
+
+@ __txn_close_after_storage_failure *EnvState env *TransactionState txs → v {
+    ( lock_release_txn . env locks . txs id )
+    ( txn_writes_reset . txs writes )
+    = . txs active F
 }
 
 @ transaction_put Transaction tx Database db ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
@@ -726,7 +956,10 @@ $ `nurl-db/src/cleaner.nu`
             : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_put ) . txs id . dbs id payload )
             ( vec_free [u] payload )
             ?? append_r {
-                F e → ^ @ !v NurlDbErr { F e }
+                F e → {
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
                 T _ → {
                     ( txn_write_upsert_put . txs writes . dbs id key value )
                     ^ @ !v NurlDbErr { T 0 }
@@ -750,7 +983,10 @@ $ `nurl-db/src/cleaner.nu`
             : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_delete ) . txs id . dbs id payload )
             ( vec_free [u] payload )
             ?? append_r {
-                F e → ^ @ !v NurlDbErr { F e }
+                F e → {
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
                 T _ → {
                     ( txn_write_upsert_delete . txs writes . dbs id key )
                     ^ @ !v NurlDbErr { T 0 }
@@ -827,9 +1063,12 @@ $ `nurl-db/src/cleaner.nu`
 
 @ transaction_free Transaction tx → v {
     : *TransactionState txs ( __txn_state tx )
+    : *EnvState env # *EnvState . txs env
     ? . txs active {
-        : *EnvState env # *EnvState . txs env
         ( lock_release_txn . env locks . txs id )
+    } {}
+    ? > . env open_transactions 0 {
+        = . env open_transactions - . env open_transactions 1
     } {}
     ( txn_writes_clear . txs writes )
     ( nurl_free . tx ctl )
@@ -860,6 +1099,11 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ database_get Database db ( Vec u ) key → ?( Vec u ) {
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . dbs env
+    ? ( engine_is_page_v2 . . env config engine ) {
+        ^ ( page_catalog_get . env page_catalog . dbs id key )
+    } {}
     : ?Tree tree_opt ( __database_tree db )
     ?? tree_opt {
         T tree → ^ ( tree_get tree key )
@@ -899,6 +1143,11 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ database_count Database db → i {
+    : *DatabaseState dbs # *DatabaseState . db ctl
+    : *EnvState env # *EnvState . dbs env
+    ? ( engine_is_page_v2 . . env config engine ) {
+        ^ ( page_catalog_count . env page_catalog . dbs id )
+    } {}
     : ?Tree tree_opt ( __database_tree db )
     ?? tree_opt {
         T tree → ^ ( tree_len tree )
@@ -909,6 +1158,9 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_database_count Environment env → i {
     : *EnvState st # *EnvState . env ctl
+    ? ( engine_is_page_v2 . . st config engine ) {
+        ^ ( page_catalog_db_count . st page_catalog )
+    } {}
     ^ ( vec_len [DbEntry] . st catalog )
 }
 

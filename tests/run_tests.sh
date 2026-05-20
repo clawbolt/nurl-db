@@ -26,6 +26,8 @@ rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"
 ln -sfn "$WORKSPACE/nurl-repo/stdlib" "$IMPORT_ROOT/stdlib"
 ln -sfn "$PKG_DIR" "$IMPORT_ROOT/nurl-db"
 
+# crash_worker.nu is intentionally exercised by run_crash_safety.sh so the fast
+# suite keeps deterministic *_test.nu programs only.
 for src in "$SCRIPT_DIR"/*_test.nu; do
     name="$(basename "$src" .nu)"
     ll="$WORKDIR/$name.ll"

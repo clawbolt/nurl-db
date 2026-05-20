@@ -17,19 +17,34 @@ Implemented:
 - Durable checkpoint snapshot records
 - Conservative explicit log cleaning via `env_clean`
 - String and integer binding helpers in `src/bind.nu`
+- Same-process duplicate `env_open` protection for the same home directory
+- Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
+- Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
+- Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
 
 Intentionally omitted for now:
 
 - Berkeley DB Java Edition API or file-format compatibility
-- Multi-process environment locking
+- Multi-process environment locking; the current guard is process-local only
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A real page-cache-backed B+tree; the current tree is an API-stable sorted in-memory index
+- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, overflow pages, and page-file-root recovery
+- `PageV2` log cleaning and record-level compaction
 
 ## Layout
 
 - `src/db.nu`: public umbrella import
+- `src/fault.nu`: package-owned fault-injection vocabulary for tests
+- `src/engine.nu`: storage engine selection helpers
+- `src/page_engine.nu`: experimental v2 page engine entry points
+- `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
+- `src/page_file.nu`: durable positional page-file helpers
+- `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
+- `src/page_btree.nu`: minimal v2 page-backed ordered index
+- `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
+- `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
+- `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
@@ -37,7 +52,9 @@ Intentionally omitted for now:
 - `src/recovery.nu`: recovery inspection helpers
 - `src/cleaner.nu`: conservative log utilization and file retirement
 - `src/bind.nu`: string and integer convenience bindings
+- `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
 - `tests/`: package-local deterministic tests
+- `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
 
 ## Usage
@@ -54,6 +71,15 @@ Open an environment and database:
 : EnvConfig cfg ( env_config_default `example.ndb.env` )
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
+
+`env_config_default` uses the legacy storage engine. The experimental page-backed v2 engine is opt-in:
+
+```nu
+= . cfg engine @ StorageEngine { PageV2 }
+: !Environment NurlDbErr opened ( env_open cfg )
+```
+
+See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 
 The raw storage API uses owned `Vec[u]` buffers:
 
@@ -72,9 +98,13 @@ The binding helpers allocate and free those buffers for common scalar cases:
 : ?i iv ( database_get_int db 2 )
 ```
 
-String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`.
+String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`. Free cursor, transaction, and database handles before closing their environment; `env_close` returns `DbHandleOpen` while child handles are still live.
 
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
+
+Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.
+
+Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`.
 
 ## Running
 
@@ -98,8 +128,8 @@ Examples can be compiled with the same import-root convention used by `tests/run
 
 `env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
 
-`env_clean env` writes a fresh checkpoint, syncs it, then deletes only log files whose file id is lower than the checkpoint file. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
+`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
 
 ## File Format
 
-The on-disk format is package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 record layout.
+The on-disk formats are package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 WAL record layout and `docs/page-format.md` for the experimental v2 fixed-page format.

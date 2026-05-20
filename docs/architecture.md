@@ -7,11 +7,21 @@ All paths in this package assume the workspace root contains both `nurl-repo/` a
 The first package layer contains only shared vocabulary:
 
 - `src/errors.nu`: package-owned error enum and messages
-- `src/config.nu`: environment configuration and durability policy names
+- `src/fault.nu`: package-owned fault-injection vocabulary for deterministic tests
+- `src/config.nu`: environment configuration, durability policy names, and storage engine selector
+- `src/engine.nu`: small helpers for dispatching by selected storage engine
+- `src/page_engine.nu`: entry points for the opt-in experimental v2 page engine
+- `src/page_format.nu`: experimental v2 fixed-page format, validation, and checksum helpers
+- `src/page_file.nu`: durable positional page-file helpers for the v2 engine
+- `src/page_cache.nu`: v2 in-process page cache, dirty tracking, and multiple-readers-or-one-writer gate
+- `src/page_btree.nu`: minimal v2 page-backed ordered index over leaf/internal page payloads
+- `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
+- `src/page_catalog.nu`: v2 named database catalog and versioned checkpoint payload
+- `src/page_recovery.nu`: v2 checkpoint-first, commit-aware WAL replay
 - `src/format.nu`: versioned log record header, payload helpers, checksum, encode/decode
 - `src/db.nu`: public umbrella import
 
-The storage layers planned after this scaffold are log manager, environment catalog, in-memory B+tree, transactions, checkpoint/recovery, cleaner, and bindings.
+The storage layers planned after the first scaffold were log manager, environment catalog, in-memory B+tree, transactions, checkpoint/recovery, cleaner, and bindings. The next production-oriented path adds an explicit storage engine selector so a page-backed v2 engine can be built beside the current implementation.
 
 The current storage layer adds:
 
@@ -23,16 +33,36 @@ The current storage layer adds:
 - `src/cleaner.nu`: explicit checkpoint-based log utilization and safe file retirement
 - `src/bind.nu`: convenience string and integer bindings layered over raw byte buffers
 
-Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous.
+`EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. It opens through the same public environment, database, transaction, cursor, and binding APIs, but keeps separate v2 catalog/recovery state internally instead of silently falling back to the legacy engine.
+
+The first v2 storage primitives are deliberately below the B+tree layer. `page_format.nu` defines fixed-size page encoding for leaf and internal pages with independent magic/version/type/page-id/LSN/checksum validation. `page_file.nu` stores page id `N` at byte offset `N * page_size` inside `pages-v2.ndp`, using durable positional reads, writes, sync, truncate, and close. These helpers do not allocate pages, publish roots, or perform recovery yet; later v2 units layer those semantics on top.
+
+`page_cache.nu` owns cloned page images, pin counts, dirty/clean state, and a conservative read/write gate. Multiple readers can coexist, but a writer requires exclusive access; readers are rejected while a writer is active. Dirty pages flush through `page_file.nu` and are marked clean only after page writes and file sync succeed. Failed writes, syncs, or page-format validation errors leave pages dirty so a later checkpoint path cannot accidentally publish unflushed state.
+
+`page_btree.nu` is the first page-backed ordered index slice. It stores leaf/internal page payloads in `PageCache`, keeps a root page id, supports put/get/delete, root split into an internal root, and ordered cursor snapshots through `page_cursor.nu`. The current implementation is intentionally rebuild-first and single-level-internal for the crash-safety milestone; it proves page/cache/cursor semantics without claiming final Berkeley DB-style incremental split propagation, merge/rebalance, freelist reuse, overflow pages, or performance behavior.
+
+`page_catalog.nu` and `page_recovery.nu` connect the v2 structures to the existing WAL. V2 uses a distinct `page-checkpoint` log record whose payload begins with `NCP2`, carries catalog metadata, root/next-page metadata, and snapshot entries for the current experimental recovery path. Recovery loads the newest valid v2 checkpoint, rebuilds any transaction write sets that were still pending at that boundary, then replays later WAL records. Transactional records remain private until a commit record is seen; uncommitted and aborted write sets are discarded. This gives the v2 modules a crash-safety-shaped replay path before they are routed through the public environment API.
+
+The public API dispatcher now routes `PageV2` database operations to `PageCatalog` and page-backed B+trees while keeping handle ownership rules unchanged. `transaction_put` and `transaction_delete` still append WAL records and keep writes private; `transaction_commit` applies the committed write set to the selected engine. `cursor_open` creates a v2 snapshot cursor over the page-backed tree when the database belongs to a `PageV2` environment, and the legacy sorted-tree cursor remains the default for legacy environments.
+
+Fault injection is disabled by default and exists only for deterministic verification. The fault vocabulary is package-owned in `src/fault.nu`, while the current implementation state lives in the always-loaded error module to stay below NURL's import-graph lexer limit. WAL append/sync, checkpoint append, page write/sync, tail truncate, recovery read, and close hooks can be armed by tests to force one boundary failure and then automatically reset.
+
+The user-facing v2 boundary is documented in `docs/production-v2.md`. That document is the source of truth for current durability modes, isolation limits, non-goals, and verification commands.
+
+Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
+
+Log scanning accepts incomplete records only at the physical tail of the latest log file, and `log_open` truncates that tail before the next append. Complete records with invalid magic, unsupported versions, bad record types, length mismatches, or checksum mismatches fail the scan with a package error. Because cleaning can remove older log files, `log_open` resumes appends at the highest existing hex log file id rather than assuming file ids are contiguous. `LogScanResult` also carries per-record file ids, encoded record lengths, and per-file sizes so recovery and cleaner maintenance can make checkpoint-boundary decisions from the same scan that decoded the records.
 
 Database `put`, `get`, and `delete` are currently autocommit operations. Writes append package-owned put/delete records to the log, then update the in-memory tree. Reopening an environment replays catalog and data records to rebuild visible state. The tree module is intentionally a small sorted-index slice first; replacing its internals with a real high-fanout B+tree should not change the public database or cursor API.
 
 Transactions use deterministic no-wait record locks keyed by database id and byte key. Transactional put/delete records are written with a nonzero transaction id, remain private in the transaction write set, and become globally visible only after the commit record is appended. Abort and uncommitted records are ignored during replay. Autocommit database operations are layered over begin/write/commit.
 
+Storage append failure during an explicit transaction is fatal to that transaction. `transaction_put` and `transaction_delete` acquire a record lock before writing the log record; if the append fails, nurl-db releases all locks held by the transaction, clears the private write set, marks the transaction inactive, and returns the original storage error. Any earlier uncommitted records for that transaction remain harmless because replay ignores transactions without a commit record.
+
 Checkpoints are durable snapshot records. A checkpoint captures the current catalog, visible tree contents, and next id counters; environment open restores the newest checkpoint snapshot first, then replays only later records. Checkpoint creation is rejected while write locks exist so no transaction can commit after the checkpoint with pre-checkpoint write records that would otherwise be skipped. Checkpoint writes force a log sync even when normal write durability is `NoSync`, because checkpoints are recovery and cleaner safety boundaries.
 
-Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint` deletes only files with ids lower than the checkpoint file. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same conservative rule.
+Cleaning is explicit and conservative. `env_clean` first writes a fresh checkpoint, then `cleaner_retire_before_checkpoint_lsn` derives the checkpoint file from scan metadata before deleting only lower-numbered files. Files at or after the checkpoint file are retained, even if they contain some older records, so the first cleaner is file-granular rather than record-granular. `cleaner_file_utilization_home` reports live/obsolete bytes using that same scan-backed rule.
 
-The public API is byte-first. `database_get`, `cursor_key`, and `cursor_value` return owned `Vec[u]` copies that callers must free. `database_get_str` and `transaction_get_str` return owned `String` values. Environment handles are closed with `env_close`; database, transaction, and cursor handles are freed with `database_free`, `transaction_free`, and `cursor_free`.
+The public API is byte-first. `database_get`, `cursor_key`, and `cursor_value` return owned `Vec[u]` copies that callers must free. `database_get_str` and `transaction_get_str` return owned `String` values. Environment handles are closed with `env_close`; database, transaction, and cursor handles are freed with `database_free`, `transaction_free`, and `cursor_free`. Environment state owns the underlying catalog, trees, locks, and log, so child handles are registered against their parent environment. `env_close` returns `DbHandleOpen` while any database, transaction, or cursor handle is still live, preventing environment memory from being freed out from under child handles.
 
 Bindings are intentionally shallow. String helpers encode NUL-terminated NURL strings as bytes and decode stored bytes back into owned strings. Integer helpers encode NURL `i` values as 8-byte big-endian buffers; this preserves cursor ordering for non-negative integers encoded by the helper, but negative ordering is not a supported guarantee yet. Raw `Vec[u]` APIs remain the source of truth.

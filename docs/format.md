@@ -1,4 +1,4 @@
-# nurl-db Format
+# nurl-db WAL Format
 
 This is a package-owned experimental format. It is not Berkeley DB or Berkeley DB Java Edition compatible.
 
@@ -26,6 +26,7 @@ Record types currently reserved:
 - `6`: database create
 - `7`: database delete
 - `8`: transaction begin
+- `9`: v2 page checkpoint
 
 Payload v1 shapes:
 
@@ -34,7 +35,12 @@ Payload v1 shapes:
 - checkpoint: `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
 - database create: `u64 database_id`, `u32 name_len`, UTF-8 name bytes
 - transaction begin/commit/abort: empty payload; the transaction id lives in the record header
+- v2 page checkpoint: magic `NCP2`, `u16 version`, `u16 reserved`, `u64 page_size`, `u64 next_database_id`, `u64 next_transaction_id`, `u32 database_count`, then for each database: `u64 database_id`, `u64 root_page_id`, `u64 next_page_id`, `u32 name_len`, name bytes, `u32 entry_count`, then each entry as `u32 key_len`, key bytes, `u32 value_len`, value bytes
 
 The v1 checksum is intentionally simple while the engine is experimental: sum every byte in the header prefix and payload modulo 2^32. Later storage work may replace this with a stronger checksum, guarded by the format version.
 
 Bindings are not separate record types. `src/bind.nu` maps strings and integers into the raw key/value byte buffers used by put/delete records. Integer bindings currently use 8-byte big-endian values and only promise cursor ordering for non-negative integers encoded through that helper.
+
+The experimental v2 page engine uses a separate fixed-page format documented in `docs/page-format.md`. The `.ndb` WAL format remains append-only record storage; page files use their own magic, version, page ids, and checksums.
+
+Durability and recovery guarantees for the opt-in v2 engine are summarized in `docs/production-v2.md`. `Sync` is the only current mode used for crash-safety claims; `WriteNoSync` and `NoSync` intentionally weaken the durable-commit promise.

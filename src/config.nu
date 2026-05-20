@@ -8,10 +8,16 @@ $ `stdlib/core/string.nu`
     Sync
 }
 
+: | StorageEngine {
+    Legacy
+    PageV2
+}
+
 : EnvConfig {
     String home
     i log_file_max
     DurabilityPolicy durability
+    StorageEngine engine
 }
 
 @ durability_name DurabilityPolicy d → s {
@@ -22,11 +28,19 @@ $ `stdlib/core/string.nu`
     }
 }
 
+@ storage_engine_name StorageEngine e → s {
+    ^ ?? e {
+        Legacy → `legacy`
+        PageV2 → `page-v2`
+    }
+}
+
 @ env_config_default s home → EnvConfig {
     ^ @ EnvConfig {
         ( string_from home )
         1048576
         @ DurabilityPolicy { Sync }
+        @ StorageEngine { Legacy }
     }
 }
 
