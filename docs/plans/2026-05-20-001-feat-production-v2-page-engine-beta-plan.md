@@ -341,7 +341,7 @@ stateDiagram-v2
 - The v2 B+tree can operate entirely through page IDs and page-cache access, not through the legacy sorted in-memory tree.
 - Differential tests can compare v2 ordered behavior with the current engine for supported key/value sizes.
 
-- [ ] **Unit 5: V2 WAL, Checkpoint, and Recovery Integration**
+- [x] **Unit 5: V2 WAL, Checkpoint, and Recovery Integration**
 
 **Goal:** Connect v2 page state to the existing WAL and add recovery rules that satisfy crash-safety before v2 becomes useful through the public API.
 

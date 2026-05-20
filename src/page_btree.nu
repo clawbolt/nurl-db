@@ -309,6 +309,21 @@ $ `nurl-db/src/page_cache.nu`
     ^ ( page_cache_len . st cache )
 }
 
+@ page_btree_root_page_id PageBtree tree → i {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ^ . st root_page_id
+}
+
+@ page_btree_next_page_id PageBtree tree → i {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ^ . st next_page_id
+}
+
+@ page_btree_flush_dirty PageBtree tree PageFile pf → !i NurlDbErr {
+    : *PageBtreeState st # *PageBtreeState . tree ctl
+    ^ ( page_cache_flush_dirty . st cache pf )
+}
+
 @ __page_btree_collect_into PageBtree tree ( Vec PageBtreeEntry ) out → !v NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
     : !Page NurlDbErr root_r ( page_cache_get_clone . st cache . st root_page_id )

@@ -40,6 +40,8 @@ Intentionally omitted for now:
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
 - `src/page_btree.nu`: minimal v2 page-backed ordered index
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
+- `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
+- `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index

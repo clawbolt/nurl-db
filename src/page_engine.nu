@@ -6,6 +6,8 @@
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_cache.nu`
+$ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_recovery.nu`
 
 @ page_engine_default_page_size → i {
     ^ ( page_default_size )
@@ -13,4 +15,8 @@ $ `nurl-db/src/page_cache.nu`
 
 @ page_engine_unavailable_error → NurlDbErr {
     ^ @ NurlDbErr { DbEngineUnavailable }
+}
+
+@ page_engine_recover_home s home i page_size → !PageCatalog NurlDbErr {
+    ^ ( page_recover_home home page_size )
 }

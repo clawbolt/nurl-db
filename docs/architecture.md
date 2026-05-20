@@ -15,6 +15,8 @@ The first package layer contains only shared vocabulary:
 - `src/page_cache.nu`: v2 in-process page cache, dirty tracking, and multiple-readers-or-one-writer gate
 - `src/page_btree.nu`: minimal v2 page-backed ordered index over leaf/internal page payloads
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
+- `src/page_catalog.nu`: v2 named database catalog and versioned checkpoint payload
+- `src/page_recovery.nu`: v2 checkpoint-first, commit-aware WAL replay
 - `src/format.nu`: versioned log record header, payload helpers, checksum, encode/decode
 - `src/db.nu`: public umbrella import
 
@@ -37,6 +39,8 @@ The first v2 storage primitives are deliberately below the B+tree layer. `page_f
 `page_cache.nu` owns cloned page images, pin counts, dirty/clean state, and a conservative read/write gate. Multiple readers can coexist, but a writer requires exclusive access; readers are rejected while a writer is active. Dirty pages flush through `page_file.nu` and are marked clean only after page writes and file sync succeed. Failed writes, syncs, or page-format validation errors leave pages dirty so a later checkpoint path cannot accidentally publish unflushed state.
 
 `page_btree.nu` is the first page-backed ordered index slice. It stores leaf/internal page payloads in `PageCache`, keeps a root page id, supports put/get/delete, root split into an internal root, and ordered cursor snapshots through `page_cursor.nu`. The current implementation is intentionally rebuild-first and single-level-internal for the crash-safety milestone; it proves page/cache/cursor semantics without claiming final Berkeley DB-style incremental split propagation, merge/rebalance, freelist reuse, overflow pages, or performance behavior.
+
+`page_catalog.nu` and `page_recovery.nu` connect the v2 structures to the existing WAL. V2 uses a distinct `page-checkpoint` log record whose payload begins with `NCP2`, carries catalog metadata, root/next-page metadata, and snapshot entries for the current experimental recovery path. Recovery loads the newest valid v2 checkpoint, rebuilds any transaction write sets that were still pending at that boundary, then replays later WAL records. Transactional records remain private until a commit record is seen; uncommitted and aborted write sets are discarded. This gives the v2 modules a crash-safety-shaped replay path before they are routed through the public environment API.
 
 Environment ownership is guarded inside one process. `env_open` registers the configured home path before opening the log, rejects a second live handle for the same home with `DbEnvOpen`, and unregisters only after `env_close` succeeds. This prevents duplicate in-process log handles from allocating the same next LSN; it is not a cross-process lock-file protocol.
 
