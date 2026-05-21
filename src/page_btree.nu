@@ -3,6 +3,7 @@
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
 $ `nurl-db/src/errors.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_alloc.nu`
 $ `nurl-db/src/page_cache.nu`
@@ -801,14 +802,14 @@ pub @ page_btree_load_from_page_file PageBtree tree PageFile pf i root_page_id i
     }
 }
 
-@ __page_btree_get_leaf PageBtree tree Page page ( Vec u ) key → ?( Vec u ) {
+@ __page_btree_get_leaf_checked PageBtree tree Page page ( Vec u ) key → !DbValue NurlDbErr {
     : ( Vec PageBtreeEntry ) entries ( vec_new [PageBtreeEntry] )
     : !v NurlDbErr dec ( __page_btree_decode_leaf_for_tree_into tree . page payload entries )
     ( page_free page )
     ?? dec {
-        F _ → {
+        F e → {
             ( __page_btree_entries_free entries )
-            ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+            ^ @ !DbValue NurlDbErr { F e }
         }
         T _ → {}
     }
@@ -818,47 +819,47 @@ pub @ page_btree_load_from_page_file PageBtree tree PageFile pf i root_page_id i
         ?? got {
             T e → {
                 ? == ( __page_bytes_cmp . e key key ) 0 {
-                    : ( Vec u ) out ( __page_bytes_clone . e value )
+                    : DbValue out ( db_value_found . e value )
                     ( __page_btree_entries_free entries )
-                    ^ @ ?( Vec u ) { T out }
+                    ^ @ !DbValue NurlDbErr { T out }
                 } {}
             }
             F _ → {}
         }
     } {}
     ( __page_btree_entries_free entries )
-    ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+    ^ @ !DbValue NurlDbErr { T ( db_value_missing ) }
 }
 
-@ __page_btree_get_from_page PageBtree tree i page_id ( Vec u ) key → ?( Vec u ) {
+@ __page_btree_get_from_page_checked PageBtree tree i page_id ( Vec u ) key → !DbValue NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
     : !Page NurlDbErr page_r ( page_cache_get_clone . st cache page_id )
     ?? page_r {
-        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        F e → ^ @ !DbValue NurlDbErr { F e }
         T page → {
             ? == . page kind ( page_kind_leaf ) {
-                ^ ( __page_btree_get_leaf tree page key )
+                ^ ( __page_btree_get_leaf_checked tree page key )
             } {}
             ? != . page kind ( page_kind_internal ) {
                 ( page_free page )
-                ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                ^ @ !DbValue NurlDbErr { F @ NurlDbErr { DbBadPageType } }
             } {}
             : !( Vec PageBtreeChild ) NurlDbErr children_r ( __page_btree_decode_internal . page payload )
             ( page_free page )
             ?? children_r {
-                F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                F e → ^ @ !DbValue NurlDbErr { F e }
                 T children → {
                     : i idx ( __page_btree_child_index_for_key children key )
                     : ?PageBtreeChild child_opt ( vec_get [PageBtreeChild] children idx )
                     ?? child_opt {
                         T child → {
-                            : ?( Vec u ) found ( __page_btree_get_from_page tree . child page_id key )
+                            : !DbValue NurlDbErr found ( __page_btree_get_from_page_checked tree . child page_id key )
                             ( __page_btree_children_free children )
                             ^ found
                         }
                         F _ → {
                             ( __page_btree_children_free children )
-                            ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+                            ^ @ !DbValue NurlDbErr { F @ NurlDbErr { DbBadFormat } }
                         }
                     }
                 }
@@ -3269,8 +3270,22 @@ pub @ page_btree_delete PageBtree tree ( Vec u ) key → !b NurlDbErr {
 }
 
 pub @ page_btree_get PageBtree tree ( Vec u ) key → ?( Vec u ) {
+    : !DbValue NurlDbErr checked ( page_btree_get_checked tree key )
+    ?? checked {
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        T value → {
+            ? . value found {
+                ^ @ ?( Vec u ) { T . value value }
+            } {
+                ^ @ ?( Vec u ) { F . value value }
+            }
+        }
+    }
+}
+
+pub @ page_btree_get_checked PageBtree tree ( Vec u ) key → !DbValue NurlDbErr {
     : *PageBtreeState st # *PageBtreeState . tree ctl
-    ^ ( __page_btree_get_from_page tree . st root_page_id key )
+    ^ ( __page_btree_get_from_page_checked tree . st root_page_id key )
 }
 
 pub @ page_btree_count PageBtree tree → i {

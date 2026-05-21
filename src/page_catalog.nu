@@ -4,6 +4,7 @@ $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
 $ `nurl-db/src/errors.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/page_alloc.nu`
@@ -320,12 +321,25 @@ pub @ page_catalog_delete PageCatalog catalog i db_id ( Vec u ) key → !b NurlD
 }
 
 pub @ page_catalog_get PageCatalog catalog i db_id ( Vec u ) key → ?( Vec u ) {
+    : !DbValue NurlDbErr checked ( page_catalog_get_checked catalog db_id key )
+    ?? checked {
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        T value → {
+            ? . value found {
+                ^ @ ?( Vec u ) { T . value value }
+            } {
+                ^ @ ?( Vec u ) { F . value value }
+            }
+        }
+    }
+}
+
+pub @ page_catalog_get_checked PageCatalog catalog i db_id ( Vec u ) key → !DbValue NurlDbErr {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
-        T tree → ^ ( page_btree_get tree key )
-        F _ → {}
+        T tree → ^ ( page_btree_get_checked tree key )
+        F _ → ^ @ !DbValue NurlDbErr { F @ NurlDbErr { DbBadFormat } }
     }
-    ^ @ ?( Vec u ) { F ( vec_new [u] ) }
 }
 
 pub @ page_catalog_count PageCatalog catalog i db_id → i {

@@ -3,6 +3,7 @@
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/env_registry.nu`
 $ `nurl-db/src/env_lock.nu`
 $ `nurl-db/src/manifest.nu`

@@ -15,6 +15,7 @@ $ `nurl-db/src/page_checkpoint.nu`
 $ `nurl-db/src/page_replay.nu`
 $ `nurl-db/src/page_recovery.nu`
 $ `nurl-db/src/page_cleaner.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/txn.nu`
 
 @ page_engine_default_page_size → i {
@@ -82,6 +83,10 @@ $ `nurl-db/src/txn.nu`
 
 @ page_engine_get PageCatalog catalog i db_id ( Vec u ) key → ?( Vec u ) {
     ^ ( page_catalog_get catalog db_id key )
+}
+
+@ page_engine_get_checked PageCatalog catalog i db_id ( Vec u ) key → !DbValue NurlDbErr {
+    ^ ( page_catalog_get_checked catalog db_id key )
 }
 
 @ page_engine_count PageCatalog catalog i db_id → i {

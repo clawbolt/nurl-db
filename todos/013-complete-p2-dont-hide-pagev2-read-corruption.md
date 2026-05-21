@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "013"
 tags: [code-review, reliability, api, pagev2]
@@ -58,7 +58,7 @@ For a storage engine, silently serving absence for internal corruption is danger
 
 ## Recommended Action
 
-To be filled during triage.
+Add checked read APIs that preserve the existing compatibility API but expose PageV2 structural/recovery errors to production callers.
 
 ## Technical Details
 
@@ -81,10 +81,10 @@ To be filled during triage.
 
 ## Acceptance Criteria
 
-- [ ] PageV2 has at least one production-usable read path that returns structural/recovery errors.
-- [ ] Tests prove missing/corrupt pages are not reported as ordinary absent keys on the checked path.
-- [ ] Cursor open failures for PageV2 are observable to callers through a checked API or equivalent production gate.
-- [ ] Documentation clearly distinguishes compatibility infallible reads from production-safe checked reads.
+- [x] PageV2 has at least one production-usable read path that returns structural/recovery errors.
+- [x] Tests prove missing/corrupt pages are not reported as ordinary absent keys on the checked path.
+- [x] Cursor open failures for PageV2 are observable to callers through a checked API or equivalent production gate.
+- [x] Documentation clearly distinguishes compatibility infallible reads from production-safe checked reads.
 
 ## Work Log
 
@@ -99,3 +99,14 @@ To be filled during triage.
 **Learnings:**
 - The current optional read API is convenient, but it is too weak to carry production storage-health semantics by itself.
 
+### 2026-05-21 - Added Checked Read Surface
+
+**By:** Codex
+
+**Actions:**
+- Added `DbValue`, `database_get_checked`, and `cursor_open_checked`.
+- Added checked PageV2 read plumbing through page engine, catalog, and B+tree descent.
+- Added a corruption regression test showing unchecked reads remain compatibility-friendly while checked reads surface `DbBadPageType`.
+
+**Learnings:**
+- Keeping the old optional reads as wrappers lets existing examples continue to work while production code gets a fail-closed path.

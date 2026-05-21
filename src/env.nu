@@ -7,6 +7,7 @@ $ `stdlib/std/fs.nu`
 $ `stdlib/std/path.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/env_registry.nu`
 $ `nurl-db/src/env_lock.nu`
 $ `nurl-db/src/manifest.nu`
@@ -1068,12 +1069,32 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ database_get Database db ( Vec u ) key → ?( Vec u ) {
+    : !DbValue NurlDbErr checked ( database_get_checked db key )
+    ?? checked {
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        T value → {
+            ? . value found {
+                ^ @ ?( Vec u ) { T . value value }
+            } {
+                ^ @ ?( Vec u ) { F . value value }
+            }
+        }
+    }
+}
+
+@ database_get_checked Database db ( Vec u ) key → !DbValue NurlDbErr {
     : *DatabaseState dbs # *DatabaseState . db ctl
     : *EnvState env # *EnvState . dbs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !DbValue NurlDbErr { F e } T _ → {} }
     ? ( engine_is_page_v2 . . env config engine ) {
-        ^ ( page_engine_get . env page_catalog . dbs id key )
+        ^ ( page_engine_get_checked . env page_catalog . dbs id key )
     } {}
-    ^ ( legacy_get . env stores . dbs id key )
+    : ?( Vec u ) got ( legacy_get . env stores . dbs id key )
+    ?? got {
+        T value → ^ @ !DbValue NurlDbErr { T @ DbValue { T value } }
+        F empty → ^ @ !DbValue NurlDbErr { T @ DbValue { F empty } }
+    }
 }
 
 @ database_delete Database db ( Vec u ) key → !b NurlDbErr {
