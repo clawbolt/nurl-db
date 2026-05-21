@@ -19,6 +19,7 @@ $ `nurl-db/src/format.nu`
     i log_file_max
     DurabilityPolicy durability
     DurableFile file
+    b closed
 }
 
 : LogManager { s ctl }
@@ -472,6 +473,7 @@ $ `nurl-db/src/format.nu`
                     = . st log_file_max . cfg log_file_max
                     = . st durability . cfg durability
                     = . st file file
+                    = . st closed F
                     ( log_scan_result_free scan )
                     ^ @ !LogManager NurlDbErr { T @ LogManager { # s st } }
                 }
@@ -480,8 +482,11 @@ $ `nurl-db/src/format.nu`
     }
 }
 
-@ log_close LogManager lm → !v NurlDbErr {
+@ log_close_keep_state LogManager lm → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? . st closed {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
     ? ( fault_should_fail ( fault_close ) ) {
         ^ @ !v NurlDbErr { F ( __db_io ) }
     } {}
@@ -490,16 +495,35 @@ $ `nurl-db/src/format.nu`
     : !v IoErr close_r ( durable_file_close . st file )
     ?? close_r {
         T _ → {
-            ( string_free . st home )
-            ( nurl_free . lm ctl )
+            = . st closed T
             ^ @ !v NurlDbErr { T 0 }
         }
         F _ → ^ @ !v NurlDbErr { F ( __db_io ) }
     }
 }
 
+@ log_free_closed LogManager lm → v {
+    : *LogState st # *LogState . lm ctl
+    ( string_free . st home )
+    ( nurl_free . lm ctl )
+}
+
+@ log_close LogManager lm → !v NurlDbErr {
+    : !v NurlDbErr close_r ( log_close_keep_state lm )
+    ?? close_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → {
+            ( log_free_closed lm )
+            ^ @ !v NurlDbErr { T 0 }
+        }
+    }
+}
+
 @ log_sync LogManager lm → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? . st closed {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
     ? ( fault_should_fail ( fault_wal_sync ) ) {
         ^ @ !v NurlDbErr { F ( __db_io ) }
     } {}
@@ -519,17 +543,39 @@ $ `nurl-db/src/format.nu`
 
 @ __log_rotate_if_needed LogManager lm i record_len → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? . st closed {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
     ? & > . st current_offset 0 > + . st current_offset record_len . st log_file_max {
-        : !v IoErr sync_r ( durable_file_sync . st file )
-        ?? sync_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
-        : !v IoErr close_r ( durable_file_close . st file )
-        ?? close_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
-        = . st current_file + . st current_file 1
-        = . st current_offset 0
-        : !DurableFile NurlDbErr new_file_r ( __open_file ( string_data . st home ) . st current_file )
+        : i next_file + . st current_file 1
+        : !DurableFile NurlDbErr new_file_r ( __open_file ( string_data . st home ) next_file )
         ?? new_file_r {
-            T nf → = . st file nf
             F e → ^ @ !v NurlDbErr { F e }
+            T nf → {
+        : !v IoErr sync_r ( durable_file_sync . st file )
+                ?? sync_r {
+                    T _ → {}
+                    F _ → {
+                        : !v IoErr _ ( durable_file_close nf )
+                        ^ @ !v NurlDbErr { F ( __db_io ) }
+                    }
+                }
+                ? ( fault_should_fail ( fault_close ) ) {
+                    : !v IoErr _ ( durable_file_close nf )
+                    ^ @ !v NurlDbErr { F ( __db_io ) }
+                } {}
+        : !v IoErr close_r ( durable_file_close . st file )
+                ?? close_r {
+                    T _ → {}
+                    F _ → {
+                        : !v IoErr _ ( durable_file_close nf )
+                        ^ @ !v NurlDbErr { F ( __db_io ) }
+                    }
+                }
+                = . st current_file next_file
+                = . st current_offset 0
+                = . st file nf
+            }
         }
     } {}
     ^ @ !v NurlDbErr { T 0 }
@@ -537,6 +583,9 @@ $ `nurl-db/src/format.nu`
 
 @ log_append_record LogManager lm i kind i txn_id i db_id ( Vec u ) payload → !i NurlDbErr {
     : *LogState st # *LogState . lm ctl
+    ? . st closed {
+        ^ @ !i NurlDbErr { F ( __db_io ) }
+    } {}
     : i lsn . st next_lsn
     : NdbRecord rec @ NdbRecord { kind lsn txn_id db_id payload }
     : ( Vec u ) encoded ( format_encode_record rec )

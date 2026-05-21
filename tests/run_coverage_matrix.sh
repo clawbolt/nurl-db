@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+. "$SCRIPT_DIR/run_common.sh"
+nurl_db_common_paths
 
 PROFILE="${NURL_DB_COVERAGE_PROFILE:-fast}"
 SKIP_PHASES="${NURL_DB_COVERAGE_SKIP_PHASES:-0}"

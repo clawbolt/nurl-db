@@ -2,41 +2,18 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-WORKSPACE="$(cd "$PKG_DIR/.." && pwd)"
+. "$SCRIPT_DIR/run_common.sh"
 
-NURLC="$WORKSPACE/nurl-repo/build/nurlc"
-RUNTIME="$WORKSPACE/nurl-repo/stdlib/runtime.o"
-WORKDIR="$PKG_DIR/build/tests"
-IMPORT_ROOT="$PKG_DIR/build/import-root"
-CLANG="${CLANG:-clang}"
-
-if [[ ! -x "$NURLC" ]]; then
-    echo "ERROR: nurlc not found at $NURLC" >&2
-    exit 2
-fi
-if [[ ! -f "$RUNTIME" ]]; then
-    echo "ERROR: runtime.o not found at $RUNTIME" >&2
-    exit 2
-fi
-
-mkdir -p "$WORKDIR"
-mkdir -p "$IMPORT_ROOT"
-rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"
-ln -sfn "$WORKSPACE/nurl-repo/stdlib" "$IMPORT_ROOT/stdlib"
-ln -sfn "$PKG_DIR" "$IMPORT_ROOT/nurl-db"
+nurl_db_runner_setup tests
+nurl_db_prepare_import_root
 
 # crash_worker.nu is intentionally exercised by run_crash_safety.sh so the fast
 # suite keeps deterministic *_test.nu programs only.
 for src in "$SCRIPT_DIR"/*_test.nu; do
     name="$(basename "$src" .nu)"
-    ll="$WORKDIR/$name.ll"
-    bin="$WORKDIR/$name"
+    bin="$(nurl_db_compile_rel "nurl-db/tests/$(basename "$src")" "$name")"
     out="$WORKDIR/$name.out"
-    rm -f "$ll" "$bin" "$out"
-    rel="nurl-db/tests/$(basename "$src")"
-    ( cd "$IMPORT_ROOT" && "$NURLC" "$rel" > "$ll" )
-    "$CLANG" -O2 -flto "$ll" "$RUNTIME" -lm -lpthread -o "$bin"
+    rm -f "$out"
     ( cd "$IMPORT_ROOT" && "$bin" > "$out" )
     cat "$out"
 done

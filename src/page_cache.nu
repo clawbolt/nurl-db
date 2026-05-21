@@ -193,9 +193,17 @@ $ `nurl-db/src/page_file.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ page_cache_reader_enter_snapshot PageCache cache → !v NurlDbErr {
+    ^ ( page_cache_reader_enter cache )
+}
+
 @ page_cache_reader_exit PageCache cache → v {
     : *PageCacheState st # *PageCacheState . cache ctl
     ? > . st readers 0 { = . st readers - . st readers 1 } {}
+}
+
+@ page_cache_reader_exit_snapshot PageCache cache → v {
+    ( page_cache_reader_exit cache )
 }
 
 @ page_cache_writer_enter PageCache cache → !v NurlDbErr {
@@ -207,9 +215,17 @@ $ `nurl-db/src/page_file.nu`
     ^ @ !v NurlDbErr { T 0 }
 }
 
+@ page_cache_writer_enter_exclusive PageCache cache → !v NurlDbErr {
+    ^ ( page_cache_writer_enter cache )
+}
+
 @ page_cache_writer_exit PageCache cache → v {
     : *PageCacheState st # *PageCacheState . cache ctl
     = . st writer_active F
+}
+
+@ page_cache_writer_exit_exclusive PageCache cache → v {
+    ( page_cache_writer_exit cache )
 }
 
 @ __page_cache_clear_dirty PageCache cache → v {

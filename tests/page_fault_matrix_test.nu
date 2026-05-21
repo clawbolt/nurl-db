@@ -231,7 +231,7 @@ $ `stdlib/std/fs.nu`
                 F _ → = failures + failures 1
             }
             : !v NurlDbErr closed ( env_close env )
-            ?? closed { T _ → = failures + failures 1 F _ → {} }
+            ?? closed { T _ → {} F _ → = failures + failures 1 }
         }
         F _ → = failures + failures 1
     }

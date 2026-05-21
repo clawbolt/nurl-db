@@ -44,22 +44,36 @@ Intentionally omitted for now:
 - `src/db.nu`: public umbrella import
 - `src/fault.nu`: package-owned fault-injection vocabulary for tests
 - `src/engine.nu`: storage engine selection helpers
-- `src/env_lock.nu`: documented owner-lock boundary; runtime helpers currently live in `src/env.nu`
-- `src/manifest.nu`: documented manifest boundary; runtime helpers currently live in `src/env.nu`
-- `src/page_engine.nu`: experimental v2 page engine entry points
+- `src/env_registry.nu`: process-local live environment registry
+- `src/env_lock.nu`: production owner-lock acquire/release helpers
+- `src/manifest.nu`: production manifest payload, exact parsing, and dirty/clean markers
+- `src/production_profile.nu`: PageV2 limited-production profile and runtime bounds
+- `src/legacy_engine.nu`: legacy sorted-tree engine internals
+- `src/page_engine.nu`: PageV2 engine boundary for database operations, checkpoint, cleaner, and writer gates
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_alloc.nu`: page-id allocator primitive for v2 tree work
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
+- `src/page_btree_types.nu`: shared PageV2 B+tree records, state, result structs, and ownership helpers
+- `src/page_btree_codec.nu`: leaf/internal payload codecs and ordered-entry helpers
+- `src/page_overflow.nu`: overflow payload chunk encode/decode primitives
+- `src/page_btree_read.nu`: read-path helpers shared by descent and cursor-facing code
+- `src/page_btree_mutation.nu`: boundary module for COW mutation helpers
+- `src/page_btree_delete.nu`: boundary module for delete/rebalance helpers
+- `src/page_btree_verify.nu`: verification helpers shared by structural checks and overflow traversal
 - `src/page_btree.nu`: v2 page-backed ordered index and structural verification helpers
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
-- `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
-- `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
+- `src/page_catalog.nu`: v2 named database catalog and allocator/free-list state
+- `src/page_checkpoint.nu`: root-map checkpoint compatibility and publish/load entry points
+- `src/page_replay.nu`: v2 checkpoint-aware WAL replay entry points
+- `src/page_catalog_verify.nu`: catalog structural and space-policy verification boundary
+- `src/page_inspect.nu`: shared read-only durable inspection helpers for cleaner, verify, stats, backup, and salvage
 - `src/verify.nu`: manifest/WAL/page-catalog verification reports
 - `src/backup.nu`: close-required backup and restore helpers
 - `src/salvage.nu`: read-only best-effort key/value export
 - `src/stats.nu`: closed-home and live-environment diagnostics
-- `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
+- `src/env.nu`: public environment, database, transaction, checkpoint, and cleaner facade
+- `src/txn_runtime.nu`: shared transaction close/cleanup helpers
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
 - `src/cursor.nu`: ordered cursor API
@@ -76,6 +90,8 @@ Intentionally omitted for now:
 - `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
 - `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
+- `tests/run_common.sh`: shared shell runner setup for package-root and external-cwd test execution
+- `tests/test_env.nu`, `tests/test_values.nu`, `tests/test_model.nu`, `tests/test_assert.nu`: shared test helpers for cleanup, configs, deterministic values, model checks, and assertions
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
 
@@ -133,7 +149,9 @@ The binding helpers allocate and free those buffers for common scalar cases:
 
 String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`. Free cursor, transaction, and database handles before closing their environment; `env_close` returns `DbHandleOpen` while child handles are still live.
 
-If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds. If only the production manifest clean-marker write fails during close, nurl-db leaves the manifest dirty, releases the owner lock, and returns success so the next open runs the normal recovery path.
+For production PageV2 reads, prefer `database_get_checked` and `cursor_open_checked`. The older `database_get` and `cursor_open` APIs stay compatibility-friendly and can collapse storage errors into empty results; the checked variants return `NurlDbErr` for structural corruption or recovery-required state.
+
+If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds. This includes log close failures and production owner-lock cleanup failures. If only the production manifest clean-marker write fails during close, or the environment is already marked recovery-required, nurl-db leaves the manifest dirty, releases the owner lock, and returns success so the next open runs the normal recovery path.
 
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 
@@ -141,7 +159,7 @@ Only one live `Environment` may be open for a home directory inside the current 
 
 Production mode also creates an environment-owner lock directory. That lock is for single-owner exclusion only; it does not make multi-process shared access supported.
 
-Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`. If a `PageV2` commit record is already visible in WAL but live tree application fails, `transaction_commit` returns `DbRecoveryRequired`; close the environment and reopen it so recovery can replay the committed record from the log.
+Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`. If a `PageV2` commit record is already visible in WAL but live tree application fails, `transaction_commit` returns `DbRecoveryRequired`; close the environment and reopen it so recovery can replay the committed record from the log. A recovery-required `env_close` completes normally once the log has closed, because recovery happens on the next open.
 
 ## Running
 
@@ -152,7 +170,7 @@ cd nurl-db
 tests/run_tests.sh
 ```
 
-The test runner creates a temporary import root containing symlinks for `stdlib` and `nurl-db`, because current NURL imports are resolved from compiler cwd.
+The test runners use `tests/run_common.sh` to create a temporary import root containing symlinks for `stdlib` and `nurl-db`, because current NURL imports are resolved from compiler cwd. The same runner scripts are expected to work from the package root and from an external cwd such as `/tmp`. Run heavyweight gates serially; they share package-local build/import-root directories.
 
 Examples can be compiled with the same import-root convention used by `tests/run_tests.sh`:
 

@@ -1,6 +1,7 @@
 // nurl-db/src/cursor.nu — ordered cursor over a database's visible tree.
 
 $ `stdlib/core/vec.nu`
+$ `nurl-db/src/errors.nu`
 $ `nurl-db/src/env.nu`
 $ `nurl-db/src/tree.nu`
 $ `nurl-db/src/page_btree.nu`
@@ -18,6 +19,11 @@ $ `nurl-db/src/page_cursor.nu`
 : Cursor { s ctl }
 
 @ cursor_open Database db → Cursor {
+    : !Cursor NurlDbErr checked ( cursor_open_checked db )
+    ?? checked {
+        T cur → ^ cur
+        F _ → {}
+    }
     : *CursorState st # *CursorState ( nurl_alloc Z CursorState )
     = . st db db
     = . st env ( __database_env_ctl db )
@@ -43,6 +49,40 @@ $ `nurl-db/src/page_cursor.nu`
     } {}
     ( __env_cursor_opened . st env )
     ^ @ Cursor { # s st }
+}
+
+@ cursor_open_checked Database db → !Cursor NurlDbErr {
+    : *CursorState st # *CursorState ( nurl_alloc Z CursorState )
+    = . st db db
+    = . st env ( __database_env_ctl db )
+    = . st index 0
+    = . st valid F
+    = . st page_cursor @ PageCursor { `0` }
+    = . st page_cursor_live F
+    ? ( __database_is_page_v2 db ) {
+        : ?PageBtree tree_opt ( __database_page_tree db )
+        ?? tree_opt {
+            T tree → {
+                : !PageCursor NurlDbErr cur_r ( page_cursor_open tree )
+                ?? cur_r {
+                    T pc → {
+                        = . st page_cursor pc
+                        = . st page_cursor_live T
+                    }
+                    F e → {
+                        ( nurl_free # s st )
+                        ^ @ !Cursor NurlDbErr { F e }
+                    }
+                }
+            }
+            F _ → {
+                ( nurl_free # s st )
+                ^ @ !Cursor NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            }
+        }
+    } {}
+    ( __env_cursor_opened . st env )
+    ^ @ !Cursor NurlDbErr { T @ Cursor { # s st } }
 }
 
 @ cursor_free Cursor c → v {

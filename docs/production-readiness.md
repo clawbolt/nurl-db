@@ -31,8 +31,8 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close normally r
 - `DbManifestMismatch`: the environment manifest is missing required production identity data or does not match the requested profile.
 - `DbEnvOpen`: the environment is already owned in this process or the production owner lock already exists.
 - `DbDurabilityAmbiguous`: a log record was appended but the following sync failed, so process-restart visibility and power-loss durability are intentionally reported as different claims.
-- `DbRecoveryRequired`: a commit record is visible in WAL but the live page tree could not be updated safely, so mutating work must stop until close/reopen recovery replays the authoritative log.
-- `DbIo` from `env_close`: close did not complete before ownership could be released, so the environment handle remains owned by the caller and can be closed again after the transient failure clears. A production clean-marker write failure is handled as a dirty-close fallback and does not return `DbIo`.
+- `DbRecoveryRequired`: a commit record is visible in WAL but the live page tree could not be updated safely, so mutating work must stop until close/reopen recovery replays the authoritative log. This is a mutating-operation signal; if `env_close` closes the log after this state, it releases ownership and returns success.
+- `DbIo` from `env_close`: close did not complete before ownership could be released, or production owner-lock cleanup failed. The environment handle remains owned by the caller and can be closed again after the transient failure clears. A production clean-marker write failure is handled as a dirty-close fallback and does not return `DbIo`.
 
 ## Completed Gates
 
@@ -44,6 +44,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close normally r
 - deterministic fault matrix, randomized model tests, crash-safety harness, and soak runner
 - first-class verify, backup/restore, salvage, and stats APIs
 - benchmark runner, compatibility policy, release-gate docs, and default-engine policy tests
+- systemic internal refactor that named lifecycle/profile, engine dispatch, transaction runtime, PageV2 storage, durable inspection, and shared test-runner boundaries without changing the public API or file formats
 
 ## Still Required Before Broader Production Use
 

@@ -28,6 +28,18 @@
     ^ `fast`
 }
 
+@ page_test_profile_runs_crash_phase i profile → b {
+    ? == profile ( page_test_profile_extended ) { ^ T } {}
+    ? == profile ( page_test_profile_release ) { ^ T } {}
+    ? == profile ( page_test_profile_soak ) { ^ T } {}
+    ^ F
+}
+
+@ page_test_profile_runs_benchmark_phase i profile → b {
+    ? == profile ( page_test_profile_release ) { ^ T } {}
+    ^ F
+}
+
 @ page_test_profile_total_floor i profile → i {
     ? == profile ( page_test_profile_release ) { ^ 4200 } {}
     ? == profile ( page_test_profile_soak ) { ^ 1000 } {}

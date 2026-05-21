@@ -1,26 +1,6 @@
 $ `nurl-db/src/db.nu`
 $ `nurl-db/tests/page_case_ledger.nu`
-$ `stdlib/std/fs.nu`
-
-@ cleanup_ops_matrix_dir s dir → v {
-    : ~ i k 0
-    ~ < k 128 {
-        : String p ( log_file_path dir k )
-        ? ( file_exists ( string_data p ) ) { : !v IoErr _ ( file_delete ( string_data p ) ) } {}
-        ( string_free p )
-        = k + k 1
-    }
-    : String page_path ( page_file_path dir )
-    ? ( file_exists ( string_data page_path ) ) { : !v IoErr _ ( file_delete ( string_data page_path ) ) } {}
-    ( string_free page_path )
-    : String manifest ( manifest_file_path dir )
-    ? ( file_exists ( string_data manifest ) ) { : !v IoErr _ ( file_delete ( string_data manifest ) ) } {}
-    ( string_free manifest )
-    : String lock_path ( env_owner_lock_path dir )
-    ? ( file_exists ( string_data lock_path ) ) { : !v IoErr _ ( dir_remove ( string_data lock_path ) ) } {}
-    ( string_free lock_path )
-    ? ( file_exists dir ) { : !v IoErr _ ( dir_remove dir ) } {}
-}
+$ `nurl-db/tests/test_env.nu`
 
 @ ops_matrix_record PageCaseLedger ledger b ok → i {
     ( page_case_ledger_record ledger ( page_test_category_ops ) ok )
@@ -50,10 +30,7 @@ $ `stdlib/std/fs.nu`
 
 @ ops_matrix_get_restored s dir → b {
     : ~ b ok F
-    : EnvConfig cfg ( env_config_default dir )
-    = . cfg engine @ StorageEngine { PageV2 }
-    = . cfg durability @ DurabilityPolicy { Sync }
-    = . cfg production T
+    : EnvConfig cfg ( test_env_page_v2_production_config dir )
     : !Environment NurlDbErr opened ( env_open cfg )
     ?? opened {
         T env → {
@@ -85,15 +62,12 @@ $ `stdlib/std/fs.nu`
     : s dir `nurl_db_page_ops_matrix`
     : s backup `nurl_db_page_ops_matrix_backup`
     : s restored `nurl_db_page_ops_matrix_restored`
-    ( cleanup_ops_matrix_dir dir )
-    ( cleanup_ops_matrix_dir backup )
-    ( cleanup_ops_matrix_dir restored )
+    ( test_env_cleanup_home dir )
+    ( test_env_cleanup_home backup )
+    ( test_env_cleanup_home restored )
     : PageCaseLedger ledger ( page_case_ledger_new ( page_test_profile_fast ) )
     : ~ i exit_code 0
-    : EnvConfig cfg ( env_config_default dir )
-    = . cfg engine @ StorageEngine { PageV2 }
-    = . cfg durability @ DurabilityPolicy { Sync }
-    = . cfg production T
+    : EnvConfig cfg ( test_env_page_v2_production_config dir )
     : !Environment NurlDbErr opened ( env_open cfg )
     ?? opened {
         T env → {
@@ -169,8 +143,8 @@ $ `stdlib/std/fs.nu`
     ( page_case_ledger_print_summary ledger )
     ? != ( page_case_ledger_failed ledger ) 0 { = exit_code 14 } {}
     ( page_case_ledger_free ledger )
-    ( cleanup_ops_matrix_dir restored )
-    ( cleanup_ops_matrix_dir backup )
-    ( cleanup_ops_matrix_dir dir )
+    ( test_env_cleanup_home restored )
+    ( test_env_cleanup_home backup )
+    ( test_env_cleanup_home dir )
     ^ exit_code
 }

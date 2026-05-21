@@ -1,4 +1,5 @@
 $ `nurl-db/src/db.nu`
+$ `nurl-db/src/fault.nu`
 $ `stdlib/std/fs.nu`
 
 @ cleanup_production_env_dir s dir → v {
@@ -104,9 +105,66 @@ $ `stdlib/std/fs.nu`
                 ( string_free lock_path )
             }
         }
+
+        ? == exit_code 0 {
+            : !Environment NurlDbErr lock_fault_opened ( env_open cfg )
+            ?? lock_fault_opened {
+                F e → {
+                    ( nurl_print `lock-fault-open ` )
+                    ( nurl_print ( ndb_err_msg e ) )
+                    ( nurl_print `\n` )
+                    = exit_code 30
+                }
+                T env_lock_fault → {
+                    : String lock_path2 ( env_owner_lock_path dir )
+                    ( fault_fail_next ( fault_lock_cleanup ) )
+                    : !v NurlDbErr close_lock_fault ( env_close env_lock_fault )
+                    ?? close_lock_fault {
+                        T _ → {
+                            ( nurl_print `close-lock-cleanup unexpected\n` )
+                            = exit_code 31
+                        }
+                        F e → {
+                            ( nurl_print `close-lock-cleanup ` )
+                            ( nurl_print ( ndb_err_msg e ) )
+                            ( nurl_print `\n` )
+                            ?? e { DbIo → {} _ → = exit_code 32 }
+                        }
+                    }
+                    ? ! ( file_exists ( string_data lock_path2 ) ) { = exit_code 33 } {}
+                    : !Environment NurlDbErr dup_lock_fault ( env_open cfg )
+                    ?? dup_lock_fault {
+                        T dup_env → {
+                            ( nurl_print `duplicate-after-lock-cleanup unexpected\n` )
+                            : !v NurlDbErr _ ( env_close dup_env )
+                            = exit_code 34
+                        }
+                        F e → {
+                            ( nurl_print `duplicate-after-lock-cleanup ` )
+                            ( nurl_print ( ndb_err_msg e ) )
+                            ( nurl_print `\n` )
+                            ?? e { DbEnvOpen → {} _ → = exit_code 35 }
+                        }
+                    }
+                    : !v NurlDbErr close_lock_retry ( env_close env_lock_fault )
+                    ?? close_lock_retry {
+                        F e → {
+                            ( nurl_print `close-lock-retry ` )
+                            ( nurl_print ( ndb_err_msg e ) )
+                            ( nurl_print `\n` )
+                            = exit_code 36
+                        }
+                        T _ → {}
+                    }
+                    ? ( file_exists ( string_data lock_path2 ) ) { = exit_code 37 } {}
+                    ( string_free lock_path2 )
+                }
+            }
+        } {}
         ( env_config_free cfg )
     } {}
 
+    ( fault_reset )
     ( cleanup_production_env_dir dir )
     ^ exit_code
 }

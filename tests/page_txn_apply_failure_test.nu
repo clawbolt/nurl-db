@@ -124,8 +124,8 @@ $ `stdlib/std/fs.nu`
             : !v NurlDbErr closed ( env_close env )
             ( print_apply_failure_v `close-after-apply-fault` closed )
             ?? closed {
-                T _ → = exit_code 20
-                F e → ?? e { DbRecoveryRequired → {} _ → ? == exit_code 0 { = exit_code 21 } {} }
+                T _ → {}
+                F e → ? == exit_code 0 { = exit_code 21 } {}
             }
         }
     }

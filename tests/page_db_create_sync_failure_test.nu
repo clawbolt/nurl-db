@@ -72,12 +72,12 @@ $ `stdlib/std/fs.nu`
 
             : !v NurlDbErr closed ( env_close env )
             ?? closed {
-                T _ → = exit_code 6
+                T _ → {}
                 F e → {
                     ( nurl_print `close-after-create-sync-fault ` )
                     ( nurl_print ( ndb_err_msg e ) )
                     ( nurl_print `\n` )
-                    ?? e { DbRecoveryRequired → {} _ → ? == exit_code 0 { = exit_code 7 } {} }
+                    ? == exit_code 0 { = exit_code 7 } {}
                 }
             }
         }

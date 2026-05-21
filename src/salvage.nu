@@ -8,7 +8,8 @@ $ `nurl-db/src/log.nu`
 $ `nurl-db/src/txn.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_catalog.nu`
-$ `nurl-db/src/page_recovery.nu`
+$ `nurl-db/src/page_catalog_verify.nu`
+$ `nurl-db/src/page_inspect.nu`
 
 pub : SalvageReplayTxn {
     i txn_id
@@ -208,7 +209,7 @@ pub : SalvageReplayTxn {
                 = k + k 1
             }
             ( vec_free_with [SalvageReplayTxn] pending \ SalvageReplayTxn tx → v { ( __salvage_txn_free tx ) } )
-            : !v NurlDbErr verify_r ( page_catalog_verify catalog )
+            : !v NurlDbErr verify_r ( page_catalog_verify_all catalog )
             ?? verify_r {
                 F e → {
                     ( page_catalog_free catalog )
@@ -229,7 +230,7 @@ pub @ salvage_home s home → !( Vec PageCatalogKv ) NurlDbErr {
     ?? scan_r {
         F e → ^ @ !( Vec PageCatalogKv ) NurlDbErr { F e }
         T scan → {
-            : !PageCatalog NurlDbErr recovered_r ( page_recover_scan_with_home scan ( page_engine_default_page_size ) home T )
+            : !PageCatalog NurlDbErr recovered_r ( page_inspect_recover_scan_with_home scan ( page_engine_default_page_size ) home T )
             : ~ PageCatalog catalog @ PageCatalog { `0` }
             : ~ b have_catalog F
             ?? recovered_r {

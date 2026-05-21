@@ -4,6 +4,7 @@ $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
 $ `nurl-db/src/errors.nu`
+$ `nurl-db/src/read_result.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/page_alloc.nu`
@@ -236,6 +237,45 @@ pub @ page_catalog_set_next_txn_id PageCatalog catalog i wanted_next_txn_id → 
     ? >= db_id . st next_db_id { = . st next_db_id + db_id 1 } {}
 }
 
+@ __page_catalog_validate_identity PageCatalog catalog i db_id s name → !v NurlDbErr {
+    : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : i id_idx ( __page_catalog_find_id catalog db_id )
+    ? >= id_idx 0 {
+        : ?PageCatalogDb got_id ( vec_get [PageCatalogDb] . st dbs id_idx )
+        ?? got_id {
+            T db → {
+                ? != ( nurl_str_eq ( string_data . db name ) name ) 1 {
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                } {}
+            }
+            F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        }
+    } {}
+    : i name_idx ( __page_catalog_find_name catalog name )
+    ? >= name_idx 0 {
+        : ?PageCatalogDb got_name ( vec_get [PageCatalogDb] . st dbs name_idx )
+        ?? got_name {
+            T db → {
+                ? != . db db_id db_id {
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                } {}
+            }
+            F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+        }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __page_catalog_validate_new_identity PageCatalog catalog i db_id s name → !v NurlDbErr {
+    ? >= ( __page_catalog_find_id catalog db_id ) 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    ? >= ( __page_catalog_find_name catalog name ) 0 {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
 pub @ page_catalog_db_name PageCatalog catalog i db_id → ?String {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
     : i idx ( __page_catalog_find_id catalog db_id )
@@ -262,6 +302,11 @@ pub @ page_catalog_database_id PageCatalog catalog s name → ?i {
 
 pub @ page_catalog_ensure_db PageCatalog catalog i db_id s name → !v NurlDbErr {
     : *PageCatalogState st # *PageCatalogState . catalog ctl
+    : !v NurlDbErr identity_r ( __page_catalog_validate_identity catalog db_id name )
+    ?? identity_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → {}
+    }
     : i idx ( __page_catalog_find_id catalog db_id )
     ? >= idx 0 {
         ^ @ !v NurlDbErr { T 0 }
@@ -320,12 +365,25 @@ pub @ page_catalog_delete PageCatalog catalog i db_id ( Vec u ) key → !b NurlD
 }
 
 pub @ page_catalog_get PageCatalog catalog i db_id ( Vec u ) key → ?( Vec u ) {
+    : !DbValue NurlDbErr checked ( page_catalog_get_checked catalog db_id key )
+    ?? checked {
+        F _ → ^ @ ?( Vec u ) { F ( vec_new [u] ) }
+        T value → {
+            ? . value found {
+                ^ @ ?( Vec u ) { T . value value }
+            } {
+                ^ @ ?( Vec u ) { F . value value }
+            }
+        }
+    }
+}
+
+pub @ page_catalog_get_checked PageCatalog catalog i db_id ( Vec u ) key → !DbValue NurlDbErr {
     : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
     ?? tree_opt {
-        T tree → ^ ( page_btree_get tree key )
-        F _ → {}
+        T tree → ^ ( page_btree_get_checked tree key )
+        F _ → ^ @ !DbValue NurlDbErr { F @ NurlDbErr { DbBadFormat } }
     }
-    ^ @ ?( Vec u ) { F ( vec_new [u] ) }
 }
 
 pub @ page_catalog_count PageCatalog catalog i db_id → i {
@@ -388,6 +446,24 @@ pub @ page_catalog_verify PageCatalog catalog → !v NurlDbErr {
         : ?PageCatalogDb db_opt ( vec_get [PageCatalogDb] . st dbs k )
         ?? db_opt {
             T db → {
+                : ~ i j + k 1
+                ~ < j db_count {
+                    : ?PageCatalogDb other_opt ( vec_get [PageCatalogDb] . st dbs j )
+                    ?? other_opt {
+                        T other → {
+                            ? == . db db_id . other db_id {
+                                ( vec_free [i] seen_pages )
+                                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                            } {}
+                            ? == ( nurl_str_eq ( string_data . db name ) ( string_data . other name ) ) 1 {
+                                ( vec_free [i] seen_pages )
+                                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                            } {}
+                        }
+                        F _ → {}
+                    }
+                    = j + j 1
+                }
                 : !v NurlDbErr ids_r ( page_btree_collect_page_ids . db tree seen_pages )
                 ?? ids_r {
                     F e → {
@@ -773,6 +849,15 @@ pub @ page_catalog_load_payload_home PageCatalog catalog ( Vec u ) payload s hom
                 : String name ( bytes_to_str name_bytes )
                 ( vec_free [u] name_bytes )
                 = off + off name_len
+                : !v NurlDbErr identity_r ( __page_catalog_validate_new_identity catalog db_id ( string_data name ) )
+                ?? identity_r {
+                    F e → {
+                        ( string_free name )
+                        : !v NurlDbErr _ ( page_file_close pf )
+                        ^ @ !v NurlDbErr { F e }
+                    }
+                    T _ → {}
+                }
                 : ~ PageBtree tree @ PageBtree { `0` }
                 : !PageBtree NurlDbErr tree_r ( page_btree_new_loaded_with_allocator . st page_size . st allocator )
                 ?? tree_r {

@@ -37,6 +37,8 @@ Use `tests/run_coverage_matrix.sh` as the coverage entry point. It uses `NURL_DB
 
 The runner is intentionally staged. `fast` is for normal development, `extended` adds crash and short soak coverage, `soak` emphasizes replay histories, and `release` runs all phases plus the floor checks required by `docs/release-gates.md`.
 
+All shell gates share path setup and compilation helpers from `tests/run_common.sh`. Shared NURL helpers live in `tests/test_env.nu`, `tests/test_values.nu`, `tests/test_model.nu`, and `tests/test_assert.nu`. New coverage tests should prefer these helpers for cleanup, production config, deterministic values, and small model checks, while keeping case ids and expected outcomes explicit in the test body.
+
 Release mode prints machine-readable evidence lines:
 
 ```text

@@ -1,17 +1,10 @@
 $ `nurl-db/src/db.nu`
 $ `stdlib/std/bytes.nu`
-
-@ lookup_key i n → ( Vec u ) {
-    ^ ( ndb_bind_int n )
-}
-
-@ lookup_value i n → ( Vec u ) {
-    ^ ( ndb_bind_int + n 1000 )
-}
+$ `nurl-db/tests/test_values.nu`
 
 @ expect_lookup PageBtree tree i key_num i value_num s label → i {
-    : ( Vec u ) key ( lookup_key key_num )
-    : ( Vec u ) want ( lookup_value value_num )
+    : ( Vec u ) key ( test_int_key key_num )
+    : ( Vec u ) want ( test_int_value value_num )
     : ?( Vec u ) got ( page_btree_get tree key )
     ( vec_free [u] key )
     ?? got {
@@ -35,7 +28,7 @@ $ `stdlib/std/bytes.nu`
 }
 
 @ expect_missing PageBtree tree i key_num s label → i {
-    : ( Vec u ) key ( lookup_key key_num )
+    : ( Vec u ) key ( test_int_key key_num )
     : ?( Vec u ) got ( page_btree_get tree key )
     ( vec_free [u] key )
     ?? got {
@@ -65,8 +58,8 @@ $ `stdlib/std/bytes.nu`
             : ~ i i 0
             ~ < i 120 {
                 : i key_num * i 2
-                : ( Vec u ) key ( lookup_key key_num )
-                : ( Vec u ) value ( lookup_value key_num )
+                : ( Vec u ) key ( test_int_key key_num )
+                : ( Vec u ) value ( test_int_value key_num )
                 : !v NurlDbErr put_r ( page_btree_put tree key value )
                 ( vec_free [u] key )
                 ( vec_free [u] value )

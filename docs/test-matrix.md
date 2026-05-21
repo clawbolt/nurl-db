@@ -33,6 +33,23 @@ NURL_DB_COVERAGE_PROFILE=soak tests/run_coverage_matrix.sh
 
 The coverage runner is the 50x gate. It uses ledger-backed case summaries from focused tests, runs crash/soak/benchmark phases by profile, and emits release floor lines defined in `docs/test-coverage-50x.md`.
 
+`tests/refactor_contract_test.nu` is the systemic refactor guardrail. It checks the public umbrella import, legacy default engine policy, PageV2 production-profile rejection paths, explicit PageV2 production open, checkpoint, close, reopen, and committed value visibility. It should stay green before and after every refactor unit.
+
+## Shared Test Infrastructure
+
+The shell runners share setup through `tests/run_common.sh`. It owns repository path discovery, the import root layout, NURL compilation, runtime object lookup, and per-run build output locations.
+
+NURL tests share small helpers rather than duplicating environment boilerplate:
+
+- `tests/test_env.nu`: cleanup and PageV2 config helpers.
+- `tests/test_values.nu`: deterministic key/value builders for ordered cases.
+- `tests/test_model.nu`: reusable cursor/model checks.
+- `tests/test_assert.nu`: concise assertion helpers for future migrations.
+
+Helpers should remove setup noise only. Scenario names, case ids, ledger categories, seed/history tuples, and expected terminal classes should remain visible in each test file.
+
+Run heavyweight gates serially in local release evidence. The runners share package-local build and import-root directories, so concurrent invocations can race while rebuilding generated artifacts.
+
 The seed lists are reproducible:
 
 ```sh
