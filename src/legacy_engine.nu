@@ -41,15 +41,46 @@ $ `nurl-db/src/tree.nu`
     ^ @ ?LegacyDbEntry { F @ LegacyDbEntry { 0 ( string_new ) } }
 }
 
-@ legacy_catalog_add ( Vec LegacyDbEntry ) catalog i id s name → v {
-    : ?LegacyDbEntry existing ( legacy_catalog_find catalog name )
-    ?? existing {
-        T e → {}
-        F empty → {
-            ( string_free . empty name )
-            ( vec_push [LegacyDbEntry] catalog @ LegacyDbEntry { id ( string_from name ) } )
+@ legacy_catalog_find_id ( Vec LegacyDbEntry ) catalog i id → ?LegacyDbEntry {
+    : i n ( vec_len [LegacyDbEntry] catalog )
+    : ~ i k 0
+    ~ < k n {
+        : ?LegacyDbEntry got ( vec_get [LegacyDbEntry] catalog k )
+        ?? got {
+            T e → {
+                ? == . e id id {
+                    ^ @ ?LegacyDbEntry { T e }
+                } {}
+            }
+            F _ → {}
         }
+        = k + k 1
     }
+    ^ @ ?LegacyDbEntry { F @ LegacyDbEntry { 0 ( string_new ) } }
+}
+
+@ legacy_catalog_add ( Vec LegacyDbEntry ) catalog i id s name → !v NurlDbErr {
+    : ?LegacyDbEntry existing_name ( legacy_catalog_find catalog name )
+    ?? existing_name {
+        T e → {
+            ? != . e id id {
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+        }
+        F empty → ( string_free . empty name )
+    }
+    : ?LegacyDbEntry existing_id ( legacy_catalog_find_id catalog id )
+    ?? existing_id {
+        T e → {
+            ? != ( nurl_str_eq ( string_data . e name ) name ) 1 {
+                ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+            } {}
+            ^ @ !v NurlDbErr { T 0 }
+        }
+        F empty → ( string_free . empty name )
+    }
+    ( vec_push [LegacyDbEntry] catalog @ LegacyDbEntry { id ( string_from name ) } )
+    ^ @ !v NurlDbErr { T 0 }
 }
 
 @ legacy_store_find ( Vec LegacyDbStore ) stores i id → ?Tree {

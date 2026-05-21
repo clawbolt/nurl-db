@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "016"
 tags: [code-review, integrity, recovery, pagev2, legacy-engine]
@@ -81,11 +81,11 @@ To be filled during triage.
 
 ## Acceptance Criteria
 
-- [ ] PageV2 rejects duplicate database ids with different names.
-- [ ] PageV2 rejects duplicate database names with different ids.
-- [ ] Legacy replay rejects or safely handles duplicate ids with different names.
-- [ ] `verify_home` catches duplicate identity state in recovered catalogs.
-- [ ] Regression tests cover duplicate id/name payloads or replay records.
+- [x] PageV2 rejects duplicate database ids with different names.
+- [x] PageV2 rejects duplicate database names with different ids.
+- [x] Legacy replay rejects or safely handles duplicate ids with different names.
+- [x] `verify_home` catches duplicate identity state in recovered catalogs.
+- [x] Regression tests cover duplicate id/name payloads or replay records.
 
 ## Work Log
 
@@ -100,3 +100,14 @@ To be filled during triage.
 **Learnings:**
 - Page ownership invariants are strong; database identity invariants need the same treatment.
 
+### 2026-05-21 - Completed
+
+**By:** Codex
+
+**Actions:**
+- Added PageV2 database identity validation for id/name conflicts at ensure/load boundaries and in catalog verification.
+- Made legacy catalog add return an error on duplicate id/name contradictions and propagated that through checkpoint/replay/open paths.
+- Added PageV2 duplicate identity payload and Legacy duplicate db-create replay regressions.
+
+**Learnings:**
+- Page ownership and database identity are separate invariants; both need to be checked during recovery, not just during normal API creation.

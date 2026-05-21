@@ -277,7 +277,14 @@ $ `nurl-db/src/cleaner.nu`
         : String name ( bytes_to_str name_bytes )
         ( vec_free [u] name_bytes )
         = off + off name_len
-        ( legacy_catalog_add . st catalog db_id ( string_data name ) )
+        : !v NurlDbErr add_r ( legacy_catalog_add . st catalog db_id ( string_data name ) )
+        ?? add_r {
+            F e → {
+                ( string_free name )
+                ^ @ !v NurlDbErr { F e }
+            }
+            T _ → {}
+        }
         : Tree tree ( legacy_store_ensure . st stores db_id )
         ( string_free name )
         : ?u32 entry_count_opt ( bytes_read_u32_be payload off )
@@ -404,7 +411,16 @@ $ `nurl-db/src/cleaner.nu`
                                 F empty → ( string_free empty )
                             }
                             ? & ok_id ok_name {
-                                ( legacy_catalog_add . st catalog db_id ( string_data db_name ) )
+                                : !v NurlDbErr add_r ( legacy_catalog_add . st catalog db_id ( string_data db_name ) )
+                                ?? add_r {
+                                    F e → {
+                                        ( string_free db_name )
+                                        ( vec_free_with [ReplayTxn] pending \ ReplayTxn tx → v { ( __replay_txn_free tx ) } )
+                                        ( log_scan_result_free scan )
+                                        ^ @ !v NurlDbErr { F e }
+                                    }
+                                    T _ → {}
+                                }
                                 : Tree _ ( legacy_store_ensure . st stores db_id )
                                 ? >= db_id . st next_db_id { = . st next_db_id + db_id 1 } {}
                             } {
@@ -777,7 +793,11 @@ $ `nurl-db/src/cleaner.nu`
                     }
                 }
                 T _ → {
-                    ( legacy_catalog_add . st catalog id name )
+                    : !v NurlDbErr add_r ( legacy_catalog_add . st catalog id name )
+                    ?? add_r {
+                        F e → ^ @ !Database NurlDbErr { F e }
+                        T _ → {}
+                    }
                     : Tree _ ( legacy_store_ensure . st stores id )
                     = . st next_db_id + . st next_db_id 1
                     ^ @ !Database NurlDbErr { T ( __database_new . env ctl id name ) }
