@@ -44,8 +44,10 @@ Intentionally omitted for now:
 - `src/db.nu`: public umbrella import
 - `src/fault.nu`: package-owned fault-injection vocabulary for tests
 - `src/engine.nu`: storage engine selection helpers
-- `src/env_lock.nu`: documented owner-lock boundary; runtime helpers currently live in `src/env.nu`
-- `src/manifest.nu`: documented manifest boundary; runtime helpers currently live in `src/env.nu`
+- `src/env_registry.nu`: process-local live environment registry
+- `src/env_lock.nu`: production owner-lock acquire/release helpers
+- `src/manifest.nu`: production manifest payload, exact parsing, and dirty/clean markers
+- `src/production_profile.nu`: PageV2 limited-production profile and runtime bounds
 - `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_alloc.nu`: page-id allocator primitive for v2 tree work

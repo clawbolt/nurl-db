@@ -21,6 +21,8 @@ This map is the behavior-preserving target for the systemic `nurl-db` refactor. 
 | `src/page_catalog.nu` | Live catalog state, allocator/free-list state, checkpoint payloads, page flush, recovery loading, and catalog verification are tightly coupled. |
 | `tests/` | Coverage is broad, but setup, production config, cleanup, model assertions, and ledger wiring repeat across many families. |
 
+Unit 2 progress: process-local registry, owner lock, manifest, and production-profile runtime bounds now live in their named modules. `src/env.nu` still orchestrates lifecycle, but no longer owns those low-level helpers directly.
+
 ## Target Subsystems
 
 ```mermaid

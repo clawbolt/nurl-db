@@ -7,6 +7,10 @@ $ `stdlib/std/fs.nu`
 $ `stdlib/std/path.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
+$ `nurl-db/src/env_registry.nu`
+$ `nurl-db/src/env_lock.nu`
+$ `nurl-db/src/manifest.nu`
+$ `nurl-db/src/production_profile.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_catalog.nu`
 $ `nurl-db/src/page_cleaner.nu`
@@ -53,15 +57,6 @@ $ `nurl-db/src/cleaner.nu`
 
 : Environment { s ctl }
 
-: EnvOwnerLock {
-    String path
-    b held
-}
-
-: ~ s __env_open_registry ``
-: ~ i __env_open_registry_count 0
-: ~ i __env_open_registry_cap 0
-
 : DatabaseState {
     s env
     i id
@@ -80,317 +75,6 @@ $ `nurl-db/src/cleaner.nu`
 
 @ __replay_txn_free ReplayTxn tx → v {
     ( txn_writes_clear . tx writes )
-}
-
-@ __env_home_copy s home → s {
-    : i n ( nurl_str_len home )
-    : s copy ( nurl_alloc + n 1 )
-    ? == # i copy 0 { ^ copy } {}
-    : *u src # *u home
-    : *u dst # *u copy
-    ? > n 0 { ( nurl_memcpy dst src n ) } {}
-    : u zero # u 0
-    = . dst n zero
-    ^ copy
-}
-
-@ __env_registry_ensure_cap → b {
-    ? == __env_open_registry_cap 0 {
-        = __env_open_registry_cap 8
-        = __env_open_registry ( nurl_zalloc * __env_open_registry_cap 8 )
-        ^ != # i __env_open_registry 0
-    } {}
-    ? < __env_open_registry_count __env_open_registry_cap {
-        ^ T
-    } {}
-    : i new_cap * __env_open_registry_cap 2
-    : s grown ( nurl_realloc __env_open_registry * new_cap 8 )
-    ? == # i grown 0 { ^ F } {}
-    = __env_open_registry grown
-    = __env_open_registry_cap new_cap
-    ^ T
-}
-
-@ __env_registry_find s home → i {
-    : ~ i k 0
-    ~ < k __env_open_registry_count {
-        : i raw ( nurl_peek __env_open_registry * k 8 )
-        ? != raw 0 {
-            ? == ( nurl_str_eq # s raw home ) 1 { ^ k } {}
-        } {}
-        = k + k 1
-    }
-    ^ -1
-}
-
-@ __env_registry_register s home → !v NurlDbErr {
-    ? >= ( __env_registry_find home ) 0 {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbEnvOpen } }
-    } {}
-    ? ! ( __env_registry_ensure_cap ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-    } {}
-    : s copy ( __env_home_copy home )
-    ? == # i copy 0 {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-    } {}
-    ( nurl_poke __env_open_registry * __env_open_registry_count 8 # i copy )
-    = __env_open_registry_count + __env_open_registry_count 1
-    ^ @ !v NurlDbErr { T 0 }
-}
-
-@ __env_registry_unregister s home → v {
-    : i idx ( __env_registry_find home )
-    ? >= idx 0 {
-        : i raw ( nurl_peek __env_open_registry * idx 8 )
-        ? != raw 0 { ( nurl_free # s raw ) } {}
-        : i last_idx - __env_open_registry_count 1
-        ? != idx last_idx {
-            : i last_raw ( nurl_peek __env_open_registry * last_idx 8 )
-            ( nurl_poke __env_open_registry * idx 8 last_raw )
-        } {}
-        ( nurl_poke __env_open_registry * last_idx 8 0 )
-        = __env_open_registry_count last_idx
-    } {}
-}
-
-@ env_home_is_open s home → b {
-    ^ >= ( __env_registry_find home ) 0
-}
-
-@ env_owner_lock_none → EnvOwnerLock {
-    ^ @ EnvOwnerLock { ( string_new ) F }
-}
-
-@ env_owner_lock_path s home → String {
-    ^ ( path_join home `owner.lock` )
-}
-
-@ __env_lock_ensure_home s home → !v NurlDbErr {
-    ? ( file_exists home ) {
-        ^ @ !v NurlDbErr { T 0 }
-    } {}
-    : !v IoErr created ( dir_create home )
-    ?? created {
-        T _ → {
-            : !v IoErr _ ( dir_sync home )
-            ^ @ !v NurlDbErr { T 0 }
-        }
-        F e → {
-            ?? e {
-                AlreadyExists → ^ @ !v NurlDbErr { T 0 }
-                _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-            }
-        }
-    }
-}
-
-@ env_owner_lock_acquire s home → !EnvOwnerLock NurlDbErr {
-    : !v NurlDbErr home_r ( __env_lock_ensure_home home )
-    ?? home_r {
-        F e → ^ @ !EnvOwnerLock NurlDbErr { F e }
-        T _ → {
-            : String lock_path ( env_owner_lock_path home )
-            : !v IoErr made ( dir_create ( string_data lock_path ) )
-            ?? made {
-                T _ → {
-                    : !v IoErr _ ( dir_sync home )
-                    ^ @ !EnvOwnerLock NurlDbErr { T @ EnvOwnerLock { lock_path T } }
-                }
-                F e → {
-                    ( string_free lock_path )
-                    ?? e {
-                        AlreadyExists → ^ @ !EnvOwnerLock NurlDbErr { F @ NurlDbErr { DbEnvOpen } }
-                        _ → ^ @ !EnvOwnerLock NurlDbErr { F @ NurlDbErr { DbIo } }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@ env_owner_lock_release EnvOwnerLock lock → v {
-    ? . lock held {
-        ? ( file_exists ( string_data . lock path ) ) {
-            : !v IoErr _ ( dir_remove ( string_data . lock path ) )
-        } {}
-    } {}
-    ( string_free . lock path )
-}
-
-@ manifest_file_path s home → String {
-    ^ ( path_join home `MANIFEST` )
-}
-
-@ manifest_payload_state EnvConfig cfg s state → String {
-    : String out ( string_with_cap 192 )
-    ( string_push_str out `NURLDB-MANIFEST-1\n` )
-    ( string_push_str out `engine=` )
-    ( string_push_str out ( storage_engine_name . cfg engine ) )
-    ( string_push_str out `\n` )
-    ( string_push_str out `durability=` )
-    ( string_push_str out ( durability_name . cfg durability ) )
-    ( string_push_str out `\n` )
-    ( string_push_str out `page-size=` )
-    ( string_push_int out ( page_engine_default_page_size ) )
-    ( string_push_str out `\n` )
-    ( string_push_str out `page-file=pages-v2.ndp\n` )
-    ( string_push_str out `log-magic=NDB1\n` )
-    ( string_push_str out `state=` )
-    ( string_push_str out state )
-    ( string_push_str out `\n` )
-    ^ out
-}
-
-@ manifest_identity_matches String got EnvConfig cfg → b {
-    : ( Vec String ) lines ( string_split got `\n` )
-    : i line_count ( vec_len [String] lines )
-    : ~ b count_ok == line_count 7
-    ? == line_count 8 {
-        ? ( __manifest_line_matches_raw lines 7 `` ) {
-            = count_ok T
-        } {}
-    } {}
-    ? ! count_ok {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ? ! ( __manifest_line_matches_raw lines 0 `NURLDB-MANIFEST-1` ) {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    : String engine_line ( string_new )
-    ( string_push_str engine_line `engine=` )
-    ( string_push_str engine_line ( storage_engine_name . cfg engine ) )
-    : b engine_ok ( __manifest_line_matches_string lines 1 engine_line )
-    ( string_free engine_line )
-    ? ! engine_ok {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    : String durability_line ( string_new )
-    ( string_push_str durability_line `durability=` )
-    ( string_push_str durability_line ( durability_name . cfg durability ) )
-    : b durability_ok ( __manifest_line_matches_string lines 2 durability_line )
-    ( string_free durability_line )
-    ? ! durability_ok {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ? ! ( __manifest_line_matches_raw lines 3 `page-size=4096` ) {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ? ! ( __manifest_line_matches_raw lines 4 `page-file=pages-v2.ndp` ) {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ? ! ( __manifest_line_matches_raw lines 5 `log-magic=NDB1` ) {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ? ! ( __manifest_state_line_ok lines 6 ) {
-        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-        ^ F
-    } {}
-    ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
-    ^ T
-}
-
-@ __manifest_line_matches_raw ( Vec String ) lines i idx s expected → b {
-    : ?String line_opt ( vec_get [String] lines idx )
-    ?? line_opt {
-        T line → ^ == ( nurl_str_eq ( string_data line ) expected ) 1
-        F _ → {}
-    }
-    ^ F
-}
-
-@ __manifest_line_matches_string ( Vec String ) lines i idx String expected → b {
-    : ?String line_opt ( vec_get [String] lines idx )
-    ?? line_opt {
-        T line → ^ ( string_eq line expected )
-        F _ → {}
-    }
-    ^ F
-}
-
-@ __manifest_state_line_ok ( Vec String ) lines i idx → b {
-    ^ | ( __manifest_line_matches_raw lines idx `state=clean` ) ( __manifest_line_matches_raw lines idx `state=dirty` )
-}
-
-@ manifest_page_v2_sync_identity_matches String got → b {
-    : EnvConfig cfg ( env_config_default `` )
-    = . cfg engine @ StorageEngine { PageV2 }
-    = . cfg durability @ DurabilityPolicy { Sync }
-    = . cfg production T
-    : b ok ( manifest_identity_matches got cfg )
-    ( env_config_free cfg )
-    ^ ok
-}
-
-@ manifest_write_state EnvConfig cfg s state → !v NurlDbErr {
-    ? ( fault_should_fail ( fault_manifest_write ) ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-    } {}
-    : String path ( manifest_file_path ( string_data . cfg home ) )
-    : String payload ( manifest_payload_state cfg state )
-    : !v IoErr wr ( write_file ( string_data path ) ( string_data payload ) )
-    ?? wr {
-        F _ → {
-            ( string_free path )
-            ( string_free payload )
-            ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-        }
-        T _ → {
-            : !v IoErr _ ( dir_sync ( string_data . cfg home ) )
-            ( string_free path )
-            ( string_free payload )
-            ^ @ !v NurlDbErr { T 0 }
-        }
-    }
-}
-
-@ manifest_validate_production_profile EnvConfig cfg → !v NurlDbErr {
-    ? ! ( engine_is_page_v2 . cfg engine ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
-    } {}
-    ?? . cfg durability {
-        Sync → ^ @ !v NurlDbErr { T 0 }
-        _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
-    }
-}
-
-@ manifest_validate_or_create EnvConfig cfg → !v NurlDbErr {
-    : !v NurlDbErr profile_r ( manifest_validate_production_profile cfg )
-    ?? profile_r {
-        F e → ^ @ !v NurlDbErr { F e }
-        T _ → {
-            : String path ( manifest_file_path ( string_data . cfg home ) )
-            ? ( file_exists ( string_data path ) ) {
-                : !String IoErr read_r ( read_file ( string_data path ) )
-                ?? read_r {
-                    F _ → {
-                        ( string_free path )
-                        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
-                    }
-                    T got → {
-                        : b same ( manifest_identity_matches got cfg )
-                        ( string_free got )
-                        ( string_free path )
-                        ? same {
-                            ^ ( manifest_write_state cfg `dirty` )
-                        } {
-                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbManifestMismatch } }
-                        }
-                    }
-                }
-            } {
-                ( string_free path )
-                ^ ( manifest_write_state cfg `dirty` )
-            }
-        }
-    }
 }
 
 @ __catalog_find ( Vec DbEntry ) catalog s name → ?DbEntry {
@@ -593,29 +277,15 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __page_v2_production_key_bounds *EnvState st ( Vec u ) key → !v NurlDbErr {
-    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
-        ^ @ !v NurlDbErr { T 0 }
-    } {}
-    ? > ( vec_len [u] key ) ( page_v2_limited_production_max_key_bytes ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
-    } {}
-    ^ @ !v NurlDbErr { T 0 }
+    ^ ( production_profile_check_key . st config key )
 }
 
 @ __page_v2_production_put_bounds *EnvState st i db_id ( Vec TxnWrite ) writes ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
-    : !v NurlDbErr key_r ( __page_v2_production_key_bounds st key )
-    ?? key_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
-    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
+    ? ! ( production_profile_applies . st config ) {
         ^ @ !v NurlDbErr { T 0 }
     } {}
-    ? > ( vec_len [u] value ) ( page_v2_limited_production_max_value_bytes ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
-    } {}
     : i projected ( __page_v2_projected_count_after_put st db_id writes key )
-    ? > projected ( page_v2_limited_production_max_records ) {
-        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
-    } {}
-    ^ @ !v NurlDbErr { T 0 }
+    ^ ( production_profile_check_put . st config key value projected )
 }
 
 @ __txn_close_after_commit_apply_failure *EnvState env *TransactionState txs → v {

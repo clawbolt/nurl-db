@@ -3,6 +3,10 @@
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
+$ `nurl-db/src/env_registry.nu`
+$ `nurl-db/src/env_lock.nu`
+$ `nurl-db/src/manifest.nu`
+$ `nurl-db/src/production_profile.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_alloc.nu`

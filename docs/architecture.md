@@ -10,8 +10,10 @@ The first package layer contains only shared vocabulary:
 - `src/fault.nu`: package-owned fault-injection vocabulary for deterministic tests
 - `src/config.nu`: environment configuration, durability policy names, and storage engine selector
 - `src/engine.nu`: small helpers for dispatching by selected storage engine
-- `src/env_lock.nu`: documented owner-lock boundary for production single-owner exclusion
-- `src/manifest.nu`: documented manifest boundary for production profile compatibility checks
+- `src/env_registry.nu`: process-local live environment registry
+- `src/env_lock.nu`: production owner-lock acquire/release helpers
+- `src/manifest.nu`: production manifest payload, exact parsing, dirty/clean markers, and compatibility checks
+- `src/production_profile.nu`: PageV2 limited-production profile and runtime bounds
 - `src/page_engine.nu`: entry points for the opt-in experimental v2 page engine
 - `src/page_format.nu`: experimental v2 fixed-page format, validation, and checksum helpers
 - `src/page_alloc.nu`: page-id allocator primitive used by the v2 B+tree work
@@ -39,7 +41,7 @@ The current storage layer adds:
 
 `EnvConfig.engine` defaults to `StorageEngine { Legacy }`, which preserves the current sorted in-memory tree engine. `StorageEngine { PageV2 }` is an explicit experimental opt-in. It opens through the same public environment, database, transaction, cursor, and binding APIs, but keeps separate v2 catalog/recovery state internally instead of silently falling back to the legacy engine.
 
-`EnvConfig.production` is a staged production-contract flag. When true, `env_open` accepts only `PageV2` with `Sync` durability, acquires an owner lock, and validates or creates the environment `MANIFEST` before opening mutable storage files. The manifest and lock module boundary files exist separately, but their runtime helpers currently live in `src/env.nu` to stay under NURL's current import-graph lexer limit.
+`EnvConfig.production` is a staged production-contract flag. When true, `env_open` accepts only `PageV2` with `Sync` durability, acquires an owner lock, and validates or creates the environment `MANIFEST` before opening mutable storage files. `src/env_registry.nu`, `src/env_lock.nu`, `src/manifest.nu`, and `src/production_profile.nu` now own those lifecycle/profile facts, while `src/env.nu` orchestrates public open and close behavior.
 
 The limited production profile is an executable bound, not just documentation. `PageV2` production writes reject keys larger than 256 bytes, values larger than 4,096 bytes, and inserts that would exceed 10,000 visible records with `DbProductionProfile`; non-production `PageV2` remains the experimental escape hatch for broader tests.
 

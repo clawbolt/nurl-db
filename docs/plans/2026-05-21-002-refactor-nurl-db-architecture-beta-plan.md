@@ -232,7 +232,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - There is a written map reviewers can compare against.
 - Later units have a stable contract test that fails on accidental behavior change.
 
-- [ ] **Unit 2: Refactor Configuration, Errors, Manifest, Lock, and Lifecycle**
+- [x] **Unit 2: Refactor Configuration, Errors, Manifest, Lock, and Lifecycle**
 
 **Goal:** Make environment lifecycle and production-profile state explicit subsystem responsibilities instead of hidden helpers inside `src/env.nu`.
 
