@@ -23,6 +23,8 @@ tests/run_soak.sh
 tests/run_benchmarks.sh
 ```
 
+Run these commands serially for local evidence. The runners share package-local build/import-root directories and are not intended to mutate those directories concurrently.
+
 ## 50x Coverage Output
 
 Paste the final `coverage-floor` and `coverage-evidence` lines:

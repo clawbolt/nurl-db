@@ -2,14 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-WORKSPACE="$(cd "$PKG_DIR/.." && pwd)"
+. "$SCRIPT_DIR/run_common.sh"
 
-NURLC="$WORKSPACE/nurl-repo/build/nurlc"
-RUNTIME="$WORKSPACE/nurl-repo/stdlib/runtime.o"
-WORKDIR="$PKG_DIR/build/soak"
-IMPORT_ROOT="$PKG_DIR/build/import-root"
-CLANG="${CLANG:-clang}"
+nurl_db_runner_setup soak
 PROFILE="${NURL_DB_COVERAGE_PROFILE:-soak}"
 
 case "$PROFILE" in
@@ -43,25 +38,11 @@ ITERATIONS="${NURL_DB_SOAK_ITERATIONS:-$DEFAULT_ITERATIONS}"
 SEEDS="${NURL_DB_SOAK_SEEDS:-$DEFAULT_SEEDS}"
 HISTORIES="${NURL_DB_SOAK_HISTORIES:-$DEFAULT_HISTORIES}"
 
-mkdir -p "$WORKDIR" "$IMPORT_ROOT"
-rm -rf "$IMPORT_ROOT/stdlib" "$IMPORT_ROOT/nurl-db"
-ln -sfn "$WORKSPACE/nurl-repo/stdlib" "$IMPORT_ROOT/stdlib"
-ln -sfn "$PKG_DIR" "$IMPORT_ROOT/nurl-db"
+nurl_db_prepare_import_root
 
-compile_test() {
-    local rel="$1"
-    local name="$2"
-    local ll="$WORKDIR/$name.ll"
-    local bin="$WORKDIR/$name"
-    rm -f "$ll" "$bin"
-    ( cd "$IMPORT_ROOT" && "$NURLC" "$rel" > "$ll" )
-    "$CLANG" -O2 -flto "$ll" "$RUNTIME" -lm -lpthread -o "$bin"
-    printf '%s\n' "$bin"
-}
-
-random_bin="$(compile_test "nurl-db/tests/page_randomized_ops_test.nu" "page_randomized_ops_test")"
-crash_bin="$(compile_test "nurl-db/tests/crash_worker.nu" "crash_worker")"
-history_bin="$(compile_test "nurl-db/tests/page_crash_history_worker.nu" "page_crash_history_worker")"
+random_bin="$(nurl_db_compile_rel "nurl-db/tests/page_randomized_ops_test.nu" "page_randomized_ops_test")"
+crash_bin="$(nurl_db_compile_rel "nurl-db/tests/crash_worker.nu" "crash_worker")"
+history_bin="$(nurl_db_compile_rel "nurl-db/tests/page_crash_history_worker.nu" "page_crash_history_worker")"
 
 iter=0
 while [[ "$iter" -lt "$ITERATIONS" ]]; do

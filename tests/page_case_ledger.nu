@@ -54,6 +54,14 @@ $ `nurl-db/tests/page_test_profiles.nu`
     } {}
 }
 
+@ page_case_ledger_record_ok PageCaseLedger ledger i category → v {
+    ( page_case_ledger_record ledger category T )
+}
+
+@ page_case_ledger_record_fail PageCaseLedger ledger i category → v {
+    ( page_case_ledger_record ledger category F )
+}
+
 @ page_case_ledger_total PageCaseLedger ledger → i {
     : *PageCaseLedgerState st # *PageCaseLedgerState . ledger ctl
     ^ . st total

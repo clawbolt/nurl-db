@@ -455,7 +455,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - Concurrency behavior is documented in code-level modules instead of spread across facade logic.
 - Unit 4 production-readiness semantics stay intact.
 
-- [ ] **Unit 7: Refactor Test Infrastructure and Release Evidence**
+- [x] **Unit 7: Refactor Test Infrastructure and Release Evidence**
 
 **Goal:** Make the broad test suite easier to extend without reducing logical case coverage or hiding evidence.
 

@@ -1,25 +1,6 @@
 $ `nurl-db/src/db.nu`
-$ `stdlib/std/fs.nu`
-
-@ cleanup_page_reader_stability_dir s dir → v {
-    : ~ i k 0
-    ~ < k 16 {
-        : String p ( log_file_path dir k )
-        ? ( file_exists ( string_data p ) ) {
-            : !v IoErr _ ( file_delete ( string_data p ) )
-        } {}
-        ( string_free p )
-        = k + k 1
-    }
-    : String page_path ( page_file_path dir )
-    ? ( file_exists ( string_data page_path ) ) {
-        : !v IoErr _ ( file_delete ( string_data page_path ) )
-    } {}
-    ( string_free page_path )
-    ? ( file_exists dir ) {
-        : !v IoErr _ ( dir_remove dir )
-    } {}
-}
+$ `nurl-db/tests/test_env.nu`
+$ `nurl-db/tests/test_model.nu`
 
 @ print_page_reader_v s label !v NurlDbErr r → v {
     ( nurl_print label )
@@ -48,22 +29,10 @@ $ `stdlib/std/fs.nu`
     ( nurl_print `\n` )
 }
 
-@ page_reader_cursor_count Cursor cur → i {
-    : ~ i count 0
-    : ~ b ok ( cursor_first cur )
-    ~ ok {
-        = count + count 1
-        = ok ( cursor_next cur )
-    }
-    ^ count
-}
-
 @ main → i {
     : s dir `nurl_db_page_reader_stability_test`
-    ( cleanup_page_reader_stability_dir dir )
-    : EnvConfig cfg ( env_config_default dir )
-    = . cfg engine @ StorageEngine { PageV2 }
-    = . cfg durability @ DurabilityPolicy { Sync }
+    ( test_env_cleanup_home dir )
+    : EnvConfig cfg ( test_env_page_v2_sync_config dir )
     : ~ i exit_code 0
 
     : !Environment NurlDbErr opened ( env_open cfg )
@@ -90,7 +59,7 @@ $ `stdlib/std/fs.nu`
                     ( print_page_reader_v `seed-b` p2 )
 
                     : Cursor cur ( cursor_open db )
-                    : i snapshot_count ( page_reader_cursor_count cur )
+                    : i snapshot_count ( test_model_cursor_count cur )
                     ( nurl_print `cursor-count-before-write ` )
                     ( nurl_print ( nurl_str_int snapshot_count ) )
                     ( nurl_print `\n` )
@@ -110,7 +79,7 @@ $ `stdlib/std/fs.nu`
                         F empty → ( string_free empty )
                     }
 
-                    : i snapshot_count_after ( page_reader_cursor_count cur )
+                    : i snapshot_count_after ( test_model_cursor_count cur )
                     ( nurl_print `cursor-count-after-blocked-write ` )
                     ( nurl_print ( nurl_str_int snapshot_count_after ) )
                     ( nurl_print `\n` )
@@ -164,6 +133,6 @@ $ `stdlib/std/fs.nu`
     }
 
     ( env_config_free cfg )
-    ( cleanup_page_reader_stability_dir dir )
+    ( test_env_cleanup_home dir )
     ^ exit_code
 }
