@@ -6,6 +6,8 @@ This document describes the supported operational procedures for the current `Pa
 
 Use `verify_home home` on a closed environment or `env_verify env` on a live handle. Verification checks the manifest when present, scans WAL records, rebuilds the `PageV2` catalog from the latest durable checkpoint plus WAL, validates page/catalog structure, and runs the conservative B+tree space-policy verifier.
 
+The closed-home operational tools share the same durable inspection path internally, so verify, stats, backup validation, salvage, and cleaner preflight agree on manifest, page-file, root-map, and WAL interpretation.
+
 Successful verification returns `VerifyReport` with WAL counts, checkpoint LSN, database/key/page counts, overflow/free/retired page counts, and page-file bytes.
 
 ## Stats

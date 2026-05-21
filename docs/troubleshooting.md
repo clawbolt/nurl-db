@@ -18,6 +18,10 @@ The corruption test matrix classifies missing page files, bad manifests, and dam
 
 A commit record may already be visible in WAL, but the live environment could not apply it safely. Stop mutating the handle, close if possible, and reopen the environment so WAL recovery becomes authoritative.
 
+## `DbIo` From `env_close`
+
+The close path did not finish releasing durable state. The environment handle remains owned by the caller, and duplicate opens stay rejected. Retry `env_close` after the transient failure clears. If only the production manifest clean-marker write failed, close succeeds with a dirty manifest and the next open performs the normal recovery check.
+
 ## `DbDurabilityAmbiguous`
 
 The commit record was appended, but the sync failed. The current process applies the committed record because recovery can observe it, but the caller did not receive a power-loss durability promise. Reopen and verify before making external promises based on that write.

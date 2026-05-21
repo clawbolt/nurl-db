@@ -44,6 +44,7 @@ Production open marks `MANIFEST` as `state=dirty`. A successful close normally r
 - deterministic fault matrix, randomized model tests, crash-safety harness, and soak runner
 - first-class verify, backup/restore, salvage, and stats APIs
 - benchmark runner, compatibility policy, release-gate docs, and default-engine policy tests
+- systemic internal refactor that named lifecycle/profile, engine dispatch, transaction runtime, PageV2 storage, durable inspection, and shared test-runner boundaries without changing the public API or file formats
 
 ## Still Required Before Broader Production Use
 

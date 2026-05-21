@@ -27,6 +27,7 @@ Required gates:
 | Benchmark and scale baseline | `tests/run_benchmarks.sh`, `tests/page_scale_matrix_test.nu`, `tests/page_boundary_values_test.nu` | Required for every candidate |
 | 50x coverage profile | `NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh` | Required for every candidate |
 | Release evidence file | fill `docs/release-evidence-template.md` for the candidate commit | Required for every candidate |
+| Runner serialism | run heavyweight gates serially, not concurrently against the shared build/import-root directories | Required for local evidence |
 | Verify/backup/restore | `tests/verify_test.nu`, `tests/backup_restore_test.nu`, examples | Required for every candidate |
 | Compatibility policy | `tests/compatibility_policy_test.nu`, `docs/compatibility.md` | Required for every candidate |
 | Default engine unchanged | `tests/default_engine_policy_test.nu` | Required until a separate default-switch plan lands |
@@ -79,3 +80,19 @@ Additional gates beyond Profile 1:
 ## Current Decision
 
 `PageV2` may be treated as a limited-production candidate only inside Profile 1 after all required commands pass for the release candidate. It must not become the default engine in this unit.
+
+## Systemic Refactor Completion Gate
+
+The behavior-preserving `nurl-db` refactor is complete only when the candidate branch passes:
+
+```sh
+tests/run_tests.sh
+(cd /tmp && /absolute/path/to/nurl-db/tests/run_tests.sh)
+tests/run_crash_safety.sh
+tests/run_soak.sh
+tests/run_benchmarks.sh
+NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+git diff --check
+```
+
+The completion review must find no open P1/P2 issues in data integrity, recovery, lifecycle ownership, production-profile enforcement, or release gates.

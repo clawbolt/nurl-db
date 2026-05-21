@@ -29,6 +29,10 @@ Unit 6 progress: `src/txn_runtime.nu` now names active-handle validation, no-wai
 
 Unit 4 progress: PageV2 B+tree types, leaf/internal payload codecs, overflow payload primitives, read-path child selection, and duplicate-page-id detection now live in dedicated modules. `src/page_btree.nu` remains the COW orchestration facade for the mutually recursive mutation/delete algorithms.
 
+Unit 5 progress: PageV2 checkpoint compatibility, WAL replay, catalog verification, and read-only durable inspection now have named modules. Cleaner, verify, stats, backup, and salvage consume the same inspection/replay path instead of duplicating page-file and root-map assumptions.
+
+Unit 7 progress: Test runner setup now lives in `tests/run_common.sh`, while common NURL setup helpers live in `tests/test_env.nu`, `tests/test_values.nu`, `tests/test_model.nu`, and `tests/test_assert.nu`. The helper boundary removes repeated boilerplate while leaving case ids, coverage categories, seed/history tuples, and expected terminal classes visible in scenario tests.
+
 ## Target Subsystems
 
 ```mermaid
@@ -100,3 +104,13 @@ The matrix is a review checklist. If an implementation unit duplicates parser, r
 ## Required Gate Posture
 
 Every unit must pass the fast deterministic suite. Units that touch storage authority, recovery, cleaner, test runners, or release evidence must also run the affected crash, soak, benchmark, or coverage gates named in the plan.
+
+## Completion Checklist
+
+- Public API and `src/db.nu` umbrella import remain stable.
+- Legacy remains the default engine; `PageV2` remains explicit opt-in.
+- WAL, page, checkpoint, root-map, and manifest formats remain unchanged.
+- PageV2 limited-production bounds, owner lock, manifest validation, and release gates remain intact.
+- Fast suite passes from the package root and an external cwd.
+- Crash, soak, benchmark, release coverage, and `git diff --check` gates pass serially.
+- Final review has no open P1/P2 findings for durable state ownership, recovery, cleaner, lifecycle, production profile, or release evidence.

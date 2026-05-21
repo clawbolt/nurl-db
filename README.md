@@ -90,6 +90,8 @@ Intentionally omitted for now:
 - `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
 - `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
+- `tests/run_common.sh`: shared shell runner setup for package-root and external-cwd test execution
+- `tests/test_env.nu`, `tests/test_values.nu`, `tests/test_model.nu`, `tests/test_assert.nu`: shared test helpers for cleanup, configs, deterministic values, model checks, and assertions
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
 
@@ -166,7 +168,7 @@ cd nurl-db
 tests/run_tests.sh
 ```
 
-The test runner creates a temporary import root containing symlinks for `stdlib` and `nurl-db`, because current NURL imports are resolved from compiler cwd.
+The test runners use `tests/run_common.sh` to create a temporary import root containing symlinks for `stdlib` and `nurl-db`, because current NURL imports are resolved from compiler cwd. The same runner scripts are expected to work from the package root and from an external cwd such as `/tmp`. Run heavyweight gates serially; they share package-local build/import-root directories.
 
 Examples can be compiled with the same import-root convention used by `tests/run_tests.sh`:
 

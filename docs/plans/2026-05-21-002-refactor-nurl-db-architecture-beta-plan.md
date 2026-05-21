@@ -498,7 +498,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - Test helpers reduce duplication without reducing case count or release evidence.
 - Runner behavior remains stable for local and CI-style invocation.
 
-- [ ] **Unit 8: Align Documentation, Review Workflow, and Completion Gates**
+- [x] **Unit 8: Align Documentation, Review Workflow, and Completion Gates**
 
 **Goal:** Finish the systemic refactor with docs that match the new architecture and gates that prove no production claim changed.
 

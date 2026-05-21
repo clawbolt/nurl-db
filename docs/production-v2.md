@@ -142,3 +142,5 @@ NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
 ```
 
 That command is a release gate for the current limited profile only. It does not make `PageV2` a default-engine candidate.
+
+The systemic refactor did not change this production boundary. It moved lifecycle, manifest/profile, engine dispatch, transaction cleanup, PageV2 storage helpers, durable inspection, and test-runner setup into named internal modules while preserving the same public APIs, file formats, limited-production profile, and release-gate requirements.
