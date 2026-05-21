@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "012"
 tags: [code-review, reliability, recovery, legacy-engine]
@@ -58,7 +58,7 @@ This makes retry behavior ambiguous and can produce duplicate or contradictory c
 
 ## Recommended Action
 
-To be filled during triage.
+Mirror the PageV2 structural mutation rule in the legacy `env_open_database` path: classify ambiguous `db-create` sync as `DbRecoveryRequired`, mark the environment recovery-required, and require close/reopen.
 
 ## Technical Details
 
@@ -79,10 +79,10 @@ To be filled during triage.
 
 ## Acceptance Criteria
 
-- [ ] Legacy `db-create` sync ambiguity returns `DbRecoveryRequired`.
-- [ ] The environment rejects further mutating/catalog APIs until close/reopen.
-- [ ] Retrying `env_open_database` in the same live legacy environment after this failure cannot append a second `db-create`.
-- [ ] A regression test covers the legacy ambiguity path and successful recovery after reopen.
+- [x] Legacy `db-create` sync ambiguity returns `DbRecoveryRequired`.
+- [x] The environment rejects further mutating/catalog APIs until close/reopen.
+- [x] Retrying `env_open_database` in the same live legacy environment after this failure cannot append a second `db-create`.
+- [x] A regression test covers the legacy ambiguity path and successful recovery after reopen.
 
 ## Work Log
 
@@ -98,3 +98,13 @@ To be filled during triage.
 **Learnings:**
 - Catalog mutations need one shared ambiguity contract across engines, even while Legacy remains the default.
 
+### 2026-05-21 - Fixed Legacy Ambiguity Classification
+
+**By:** Codex
+
+**Actions:**
+- Updated legacy `env_open_database` to map `DbDurabilityAmbiguous` from `db-create` append to `DbRecoveryRequired`.
+- Added `tests/legacy_db_create_sync_failure_test.nu` covering same-env retry rejection and successful recovery after reopen.
+
+**Learnings:**
+- Keeping PageV2 and Legacy catalog mutation failure classes aligned keeps the public lifecycle contract simpler.
