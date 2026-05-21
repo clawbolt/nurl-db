@@ -665,12 +665,6 @@ $ `nurl-db/src/cleaner.nu`
     ?? close_r {
         F e → ^ @ !v NurlDbErr { F e }
         T _ → {
-            : ~ b clean_ok T
-            : ~ NurlDbErr clean_err @ NurlDbErr { DbIo }
-            ? . st recovery_required {
-                = clean_ok F
-                = clean_err @ NurlDbErr { DbRecoveryRequired }
-            } {}
             ? & . . st config production ! . st recovery_required {
                 : !v NurlDbErr clean_r ( manifest_write_state . st config `clean` )
                 ?? clean_r {
@@ -686,9 +680,6 @@ $ `nurl-db/src/cleaner.nu`
             ( page_catalog_free . st page_catalog )
             ( lock_table_free . st locks )
             ( nurl_free . env ctl )
-            ? ! clean_ok {
-                ^ @ !v NurlDbErr { F clean_err }
-            } {}
             ^ @ !v NurlDbErr { T 0 }
         }
     }

@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "011"
 tags: [code-review, lifecycle, pagev2, recovery]
@@ -103,12 +103,24 @@ Prefer Option 1 unless there is a strong API-compatibility reason to keep `DbRec
 
 ## Acceptance Criteria
 
-- [ ] `env_close` result semantics are unambiguous: any error return either leaves the handle owned and retryable, or is explicitly documented and tested as terminal.
-- [ ] Recovery-required close behavior is covered by tests that assert owner-lock and duplicate-open state after close.
-- [ ] Documentation distinguishes mutating-operation `DbRecoveryRequired` from close/reopen lifecycle behavior.
-- [ ] Existing recovery-required WAL replay tests still pass.
+- [x] `env_close` result semantics are unambiguous: any error return either leaves the handle owned and retryable, or is explicitly documented and tested as terminal.
+- [x] Recovery-required close behavior is covered by tests that assert owner-lock and duplicate-open state after close.
+- [x] Documentation distinguishes mutating-operation `DbRecoveryRequired` from close/reopen lifecycle behavior.
+- [x] Existing recovery-required WAL replay tests still pass.
 
 ## Work Log
+
+### 2026-05-21 - Fix Implemented
+
+**By:** Codex
+
+**Actions:**
+- Changed `env_close` so a recovery-required environment still releases ownership and returns success once `log_close` succeeds.
+- Updated recovery-required tests to assert successful close followed by reopen/recovery.
+- Updated README and production/troubleshooting/architecture docs to distinguish mutating-operation `DbRecoveryRequired` from close completion semantics.
+
+**Learnings:**
+- The cleanest lifecycle contract is: close errors keep the handle owned; a successful close may still leave the manifest dirty when the next open must recover.
 
 ### 2026-05-21 - Code Review Discovery
 

@@ -16,7 +16,7 @@ The corruption test matrix classifies missing page files, bad manifests, and dam
 
 ## `DbRecoveryRequired`
 
-A commit record may already be visible in WAL, but the live environment could not apply it safely. Stop mutating the handle, close if possible, and reopen the environment so WAL recovery becomes authoritative.
+A commit record may already be visible in WAL, but the live environment could not apply it safely. Stop mutating the handle, close if possible, and reopen the environment so WAL recovery becomes authoritative. If the close reaches the log-close boundary, `env_close` returns success and leaves the manifest dirty for the recovery open.
 
 ## `DbIo` From `env_close`
 
