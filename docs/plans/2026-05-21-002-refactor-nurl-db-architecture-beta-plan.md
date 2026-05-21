@@ -201,7 +201,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 
 ## Implementation Units
 
-- [ ] **Unit 1: Establish Systemic Refactor Guardrails**
+- [x] **Unit 1: Establish Systemic Refactor Guardrails**
 
 **Goal:** Create the package-level architecture map and characterization tests that protect behavior before systemic movement begins.
 

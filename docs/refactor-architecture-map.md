@@ -1,0 +1,86 @@
+# nurl-db Refactor Architecture Map
+
+This map is the behavior-preserving target for the systemic `nurl-db` refactor. It documents ownership boundaries before code moves so reviewers can tell whether a later extraction clarified an invariant or accidentally created a second source of truth.
+
+## Guardrails
+
+- `src/db.nu` remains the public umbrella import.
+- `StorageEngine { Legacy }` remains the default engine.
+- `StorageEngine { PageV2 }` remains explicit opt-in.
+- `PageV2` limited production still requires `Sync` durability, `EnvConfig.production = T`, owner lock, manifest validation, and runtime profile bounds.
+- WAL, page, checkpoint, root-map, and manifest formats do not change as part of this refactor.
+- Cleaner, recovery, backup, verify, stats, and salvage behavior must keep using the same durable facts.
+- The clean-room Berkeley DB/JE non-compatibility statement remains unchanged.
+
+## Current Pressure Points
+
+| Current area | Problem |
+| --- | --- |
+| `src/env.nu` | Public facade plus lifecycle, registry, manifest, lock, profile validation, engine dispatch, transaction commit, checkpoint, cleaner, and close behavior. |
+| `src/page_btree.nu` | Page/value codecs, overflow chains, read paths, mutations, delete rebalance, page collection, and verification are in one storage-kernel module. |
+| `src/page_catalog.nu` | Live catalog state, allocator/free-list state, checkpoint payloads, page flush, recovery loading, and catalog verification are tightly coupled. |
+| `tests/` | Coverage is broad, but setup, production config, cleanup, model assertions, and ledger wiring repeat across many families. |
+
+## Target Subsystems
+
+```mermaid
+flowchart TD
+    Public["src/db.nu public umbrella"] --> Env["env facade"]
+    Env --> Lifecycle["lifecycle subsystem"]
+    Env --> Dispatch["engine dispatch"]
+    Env --> Txn["transaction runtime"]
+    Env --> Ops["operations facade"]
+
+    Lifecycle --> Registry["env_registry"]
+    Lifecycle --> Lock["env_lock"]
+    Lifecycle --> Manifest["manifest"]
+    Lifecycle --> Profile["production_profile"]
+
+    Dispatch --> Legacy["legacy_engine"]
+    Dispatch --> Page["page_engine"]
+
+    Page --> Kernel["PageV2 storage kernel"]
+    Page --> Catalog["catalog / root map"]
+    Page --> Recovery["checkpoint / recovery / cleaner"]
+
+    Kernel --> Types["btree types"]
+    Kernel --> Codec["btree codecs"]
+    Kernel --> Reads["read paths"]
+    Kernel --> Mutations["COW mutations"]
+    Kernel --> Delete["delete / rebalance"]
+    Kernel --> Overflow["overflow"]
+    Kernel --> Verify["verification"]
+
+    Ops --> Inspect["shared durable inspection"]
+```
+
+## Durable Authority Matrix
+
+| Fact or invariant | Intended owner | Required consumers |
+| --- | --- | --- |
+| Process-local open registry | `src/env_registry.nu` | `env_open`, `env_close`, lifecycle tests |
+| Owner lock acquire/release state | `src/env_lock.nu` | lifecycle, production open/close, stats |
+| Manifest payload, exact parse, dirty/clean marker | `src/manifest.nu` | open, close, verify, backup, restore, stats |
+| Production profile and runtime bounds | `src/production_profile.nu` | env open, database write/delete paths, docs/tests |
+| Engine selection and recovery-required guard | `src/engine.nu`, `src/page_engine.nu` | public API facade, transaction runtime, operations |
+| Transaction close/cleanup/failure classes | `src/txn_runtime.nu` | legacy engine, PageV2 engine, lock tests |
+| Page bytes and tree payload codecs | `src/page_btree_codec.nu` | PageV2 read/mutation/recovery/verify |
+| Overflow page chains | `src/page_overflow.nu` | PageV2 mutation, recovery, verify, free-page collection |
+| Root-map checkpoint payload | `src/page_checkpoint.nu` | checkpoint, recovery, cleaner, verify, backup |
+| Root-map plus WAL replay | `src/page_replay.nu` | env reopen, verify, cleaner preflight, salvage |
+| Cross-database page ownership | `src/page_catalog_verify.nu` | recovery, checkpoint preflight, verify, cleaner |
+| Read-only durable inspection | `src/page_inspect.nu` | verify, stats, backup, salvage, cleaner |
+
+The matrix is a review checklist. If an implementation unit duplicates parser, replay, profile, or verification logic for one of these facts, either move that logic into the intended owner or update the plan before proceeding.
+
+## Refactor Phases
+
+| Phase | Units | Purpose |
+| --- | --- | --- |
+| Guard and lifecycle | 1-3 | Add characterization coverage, then move lifecycle/profile/engine dispatch out of the facade. |
+| Storage authority | 4-6 | Split PageV2 storage, catalog/replay, and transaction invariants. |
+| Evidence and docs | 7-8 | Consolidate test helpers and align documentation/release gates with the new subsystem map. |
+
+## Required Gate Posture
+
+Every unit must pass the fast deterministic suite. Units that touch storage authority, recovery, cleaner, test runners, or release evidence must also run the affected crash, soak, benchmark, or coverage gates named in the plan.

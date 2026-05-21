@@ -33,6 +33,8 @@ NURL_DB_COVERAGE_PROFILE=soak tests/run_coverage_matrix.sh
 
 The coverage runner is the 50x gate. It uses ledger-backed case summaries from focused tests, runs crash/soak/benchmark phases by profile, and emits release floor lines defined in `docs/test-coverage-50x.md`.
 
+`tests/refactor_contract_test.nu` is the systemic refactor guardrail. It checks the public umbrella import, legacy default engine policy, PageV2 production-profile rejection paths, explicit PageV2 production open, checkpoint, close, reopen, and committed value visibility. It should stay green before and after every refactor unit.
+
 The seed lists are reproducible:
 
 ```sh

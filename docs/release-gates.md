@@ -20,6 +20,7 @@ Required gates:
 | Gate | Command Or Evidence | Status |
 | --- | --- | --- |
 | Fast deterministic suite | `tests/run_tests.sh` | Required for every candidate |
+| Refactor contract | `tests/refactor_contract_test.nu` through the fast suite | Required while systemic refactor work is active |
 | Import-root independence | run `tests/run_tests.sh` from `/tmp` | Required for every candidate |
 | Crash-safety seed/history corpus | `tests/run_crash_safety.sh` with `tests/corpus/pagev2-seeds.txt` and `tests/corpus/pagev2-histories.txt` for release profile | Required for every candidate |
 | Randomized soak and replay histories | `tests/run_soak.sh` | Required for every candidate |
