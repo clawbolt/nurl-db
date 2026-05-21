@@ -43,7 +43,7 @@ The storage layers planned after the first scaffold were log manager, environmen
 
 The current storage layer adds:
 
-- `src/log.nu`: append-only `.ndb` log files, hex file naming, LSN allocation, rotation, and deterministic log scanning
+- `src/log.nu`: append-only `.ndb` log files, hex file naming, LSN allocation, atomic rotation publish, and deterministic log scanning
 - `src/env.nu`: environment handles, named database catalog replay, and database create/open records
 - `src/tree.nu`: an in-memory sorted byte-key index backed by owned key/value copies
 - `src/cursor.nu`: ordered cursor movement over the visible database tree

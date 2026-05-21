@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "015"
 tags: [code-review, reliability, wal, resource-exhaustion]
@@ -76,10 +76,10 @@ To be filled during triage.
 
 ## Acceptance Criteria
 
-- [ ] A failed rotation leaves `LogManager` able to retry appends or marks the environment recovery-required.
-- [ ] `current_file`, `current_offset`, and the open file handle are updated atomically from the caller's perspective.
-- [ ] Tests inject next-log-file open failure or equivalent rotation failure.
-- [ ] Subsequent close behavior after rotation failure is deterministic and documented.
+- [x] A failed rotation leaves `LogManager` able to retry appends or marks the environment recovery-required.
+- [x] `current_file`, `current_offset`, and the open file handle are updated atomically from the caller's perspective.
+- [x] Tests inject next-log-file open failure or equivalent rotation failure.
+- [x] Subsequent close behavior after rotation failure is deterministic and documented.
 
 ## Work Log
 
@@ -94,3 +94,14 @@ To be filled during triage.
 **Learnings:**
 - Transaction-level append cleanup is not enough if the shared log manager becomes internally invalid.
 
+### 2026-05-21 - Completed
+
+**By:** Codex
+
+**Actions:**
+- Reordered WAL rotation so the next log file opens before old-file close, and `LogState` is updated only after the new append target is usable.
+- Added a rotation close-fault regression that verifies failed rotation does not advance `current_file` or `next_lsn`, and the next append can retry successfully.
+- Kept deterministic close behavior intact through the existing close and WAL suites.
+
+**Learnings:**
+- Rotation must treat file-id, offset, and file handle replacement as one publish step; transaction cleanup cannot repair a poisoned shared log manager.

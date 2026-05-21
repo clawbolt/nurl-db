@@ -547,16 +547,35 @@ $ `nurl-db/src/format.nu`
         ^ @ !v NurlDbErr { F ( __db_io ) }
     } {}
     ? & > . st current_offset 0 > + . st current_offset record_len . st log_file_max {
-        : !v IoErr sync_r ( durable_file_sync . st file )
-        ?? sync_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
-        : !v IoErr close_r ( durable_file_close . st file )
-        ?? close_r { T _ → {} F _ → ^ @ !v NurlDbErr { F ( __db_io ) } }
-        = . st current_file + . st current_file 1
-        = . st current_offset 0
-        : !DurableFile NurlDbErr new_file_r ( __open_file ( string_data . st home ) . st current_file )
+        : i next_file + . st current_file 1
+        : !DurableFile NurlDbErr new_file_r ( __open_file ( string_data . st home ) next_file )
         ?? new_file_r {
-            T nf → = . st file nf
             F e → ^ @ !v NurlDbErr { F e }
+            T nf → {
+        : !v IoErr sync_r ( durable_file_sync . st file )
+                ?? sync_r {
+                    T _ → {}
+                    F _ → {
+                        : !v IoErr _ ( durable_file_close nf )
+                        ^ @ !v NurlDbErr { F ( __db_io ) }
+                    }
+                }
+                ? ( fault_should_fail ( fault_close ) ) {
+                    : !v IoErr _ ( durable_file_close nf )
+                    ^ @ !v NurlDbErr { F ( __db_io ) }
+                } {}
+        : !v IoErr close_r ( durable_file_close . st file )
+                ?? close_r {
+                    T _ → {}
+                    F _ → {
+                        : !v IoErr _ ( durable_file_close nf )
+                        ^ @ !v NurlDbErr { F ( __db_io ) }
+                    }
+                }
+                = . st current_file next_file
+                = . st current_offset 0
+                = . st file nf
+            }
         }
     } {}
     ^ @ !v NurlDbErr { T 0 }
