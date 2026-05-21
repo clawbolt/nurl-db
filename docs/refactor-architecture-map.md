@@ -25,6 +25,8 @@ Unit 2 progress: process-local registry, owner lock, manifest, and production-pr
 
 Unit 3 progress: legacy sorted-tree operations now live behind `src/legacy_engine.nu`, PageV2 public internal operations route through `src/page_engine.nu`, and shared transaction close/cleanup helpers live in `src/txn_runtime.nu`. `src/env.nu` still owns the public facade and recovery-required flag, but engine-specific branches have narrowed to dispatch calls.
 
+Unit 6 progress: `src/txn_runtime.nu` now names active-handle validation, no-wait write-lock acquisition, append-failure close, sync-ambiguous close, post-commit apply-failure close, abort close, and active-lock release. `src/page_cache.nu` exposes snapshot reader and exclusive writer gate entry points, and `src/page_engine.nu` uses the exclusive writer names for PageV2 commits.
+
 Unit 4 progress: PageV2 B+tree types, leaf/internal payload codecs, overflow payload primitives, read-path child selection, and duplicate-page-id detection now live in dedicated modules. `src/page_btree.nu` remains the COW orchestration facade for the mutually recursive mutation/delete algorithms.
 
 ## Target Subsystems
@@ -80,6 +82,10 @@ flowchart TD
 ## PageV2 Durable Inspection Path
 
 `src/page_checkpoint.nu`, `src/page_replay.nu`, `src/page_catalog_verify.nu`, and `src/page_inspect.nu` are the Unit 5 authority boundary. `page_catalog.nu` keeps the live catalog and allocator state, while cleaner, verify, stats, backup, and salvage use shared inspection/replay helpers so they do not each grow their own page-file/WAL assumptions. Compatibility wrappers remain around the original checkpoint and recovery functions to avoid format churn during this behavior-preserving refactor.
+
+## Transaction And Concurrency Boundary
+
+`src/txn_runtime.nu` is the Unit 6 close/cleanup authority for transaction handles. `env.nu` still coordinates the public commit flow, but it delegates active checks, write-lock acquisition, append-failure close, sync-ambiguous close, apply-failure close, abort close, and active-lock release to runtime helpers. `src/page_cache.nu` names reader snapshot and exclusive writer gate entry points, and `src/page_engine.nu` uses those names when a PageV2 commit must conflict with live cursors before WAL append.
 
 The matrix is a review checklist. If an implementation unit duplicates parser, replay, profile, or verification logic for one of these facts, either move that logic into the intended owner or update the plan before proceeding.
 

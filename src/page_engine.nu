@@ -157,7 +157,7 @@ $ `nurl-db/src/txn.nu`
             T db_id → {
                 : ?PageBtree tree_opt ( page_catalog_tree catalog db_id )
                 ?? tree_opt {
-                    T tree → ( page_cache_writer_exit ( page_btree_cache tree ) )
+                    T tree → ( page_cache_writer_exit_exclusive ( page_btree_cache tree ) )
                     F _ → {}
                 }
             }
@@ -178,7 +178,7 @@ $ `nurl-db/src/txn.nu`
                     : ?PageBtree tree_opt ( page_catalog_tree catalog . w db_id )
                     ?? tree_opt {
                         T tree → {
-                            : !v NurlDbErr gate_r ( page_cache_writer_enter ( page_btree_cache tree ) )
+                            : !v NurlDbErr gate_r ( page_cache_writer_enter_exclusive ( page_btree_cache tree ) )
                             ?? gate_r {
                                 T _ → ( vec_push [i] acquired_db_ids . w db_id )
                                 F e → {

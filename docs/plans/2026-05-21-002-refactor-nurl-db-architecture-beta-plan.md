@@ -415,7 +415,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - There is one documented durable-truth path for manifest + WAL + page file + root map.
 - Operational tools no longer duplicate format/recovery assumptions.
 
-- [ ] **Unit 6: Refactor Transaction, Locking, and Concurrency Invariants**
+- [x] **Unit 6: Refactor Transaction, Locking, and Concurrency Invariants**
 
 **Goal:** Gather concurrency and transaction invariants into reviewable runtime modules while preserving the current no-wait limited-production model.
 
