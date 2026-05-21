@@ -16,12 +16,14 @@ This map is the behavior-preserving target for the systemic `nurl-db` refactor. 
 
 | Current area | Problem |
 | --- | --- |
-| `src/env.nu` | Public facade plus lifecycle, registry, manifest, lock, profile validation, engine dispatch, transaction commit, checkpoint, cleaner, and close behavior. |
+| `src/env.nu` | Public facade plus environment open/close orchestration, recovery replay, and public handle lifetime management. |
 | `src/page_btree.nu` | Page/value codecs, overflow chains, read paths, mutations, delete rebalance, page collection, and verification are in one storage-kernel module. |
 | `src/page_catalog.nu` | Live catalog state, allocator/free-list state, checkpoint payloads, page flush, recovery loading, and catalog verification are tightly coupled. |
 | `tests/` | Coverage is broad, but setup, production config, cleanup, model assertions, and ledger wiring repeat across many families. |
 
 Unit 2 progress: process-local registry, owner lock, manifest, and production-profile runtime bounds now live in their named modules. `src/env.nu` still orchestrates lifecycle, but no longer owns those low-level helpers directly.
+
+Unit 3 progress: legacy sorted-tree operations now live behind `src/legacy_engine.nu`, PageV2 public internal operations route through `src/page_engine.nu`, and shared transaction close/cleanup helpers live in `src/txn_runtime.nu`. `src/env.nu` still owns the public facade and recovery-required flag, but engine-specific branches have narrowed to dispatch calls.
 
 ## Target Subsystems
 

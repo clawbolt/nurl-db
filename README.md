@@ -48,7 +48,8 @@ Intentionally omitted for now:
 - `src/env_lock.nu`: production owner-lock acquire/release helpers
 - `src/manifest.nu`: production manifest payload, exact parsing, and dirty/clean markers
 - `src/production_profile.nu`: PageV2 limited-production profile and runtime bounds
-- `src/page_engine.nu`: experimental v2 page engine entry points
+- `src/legacy_engine.nu`: legacy sorted-tree engine internals
+- `src/page_engine.nu`: PageV2 engine boundary for database operations, checkpoint, cleaner, and writer gates
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
 - `src/page_alloc.nu`: page-id allocator primitive for v2 tree work
 - `src/page_file.nu`: durable positional page-file helpers
@@ -61,7 +62,8 @@ Intentionally omitted for now:
 - `src/backup.nu`: close-required backup and restore helpers
 - `src/salvage.nu`: read-only best-effort key/value export
 - `src/stats.nu`: closed-home and live-environment diagnostics
-- `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
+- `src/env.nu`: public environment, database, transaction, checkpoint, and cleaner facade
+- `src/txn_runtime.nu`: shared transaction close/cleanup helpers
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
 - `src/cursor.nu`: ordered cursor API

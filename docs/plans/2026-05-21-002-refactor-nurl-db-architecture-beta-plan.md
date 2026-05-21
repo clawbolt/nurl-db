@@ -275,7 +275,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - `src/env.nu` no longer owns manifest parsing or lock-file mechanics.
 - Error categories remain stable.
 
-- [ ] **Unit 3: Refactor Public API Dispatch and Engine Runtime**
+- [x] **Unit 3: Refactor Public API Dispatch and Engine Runtime**
 
 **Goal:** Separate public facade, engine selection, legacy engine calls, PageV2 engine calls, and transaction runtime classification.
 

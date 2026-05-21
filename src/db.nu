@@ -7,6 +7,7 @@ $ `nurl-db/src/env_registry.nu`
 $ `nurl-db/src/env_lock.nu`
 $ `nurl-db/src/manifest.nu`
 $ `nurl-db/src/production_profile.nu`
+$ `nurl-db/src/legacy_engine.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_alloc.nu`
@@ -18,6 +19,7 @@ $ `nurl-db/src/page_recovery.nu`
 $ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/format.nu`
 $ `nurl-db/src/log.nu`
+$ `nurl-db/src/txn_runtime.nu`
 $ `nurl-db/src/recovery.nu`
 $ `nurl-db/src/cleaner.nu`
 $ `nurl-db/src/env.nu`
