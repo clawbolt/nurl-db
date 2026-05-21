@@ -18,7 +18,7 @@ This map is the behavior-preserving target for the systemic `nurl-db` refactor. 
 | --- | --- |
 | `src/env.nu` | Public facade plus environment open/close orchestration, recovery replay, and public handle lifetime management. |
 | `src/page_btree.nu` | Page/value codecs, overflow chains, read paths, mutations, delete rebalance, page collection, and verification are in one storage-kernel module. |
-| `src/page_catalog.nu` | Live catalog state, allocator/free-list state, checkpoint payloads, page flush, recovery loading, and catalog verification are tightly coupled. |
+| `src/page_catalog.nu` | Live catalog state and allocator/free-list state remain together; checkpoint, replay, verification, and inspection now have named boundaries. |
 | `tests/` | Coverage is broad, but setup, production config, cleanup, model assertions, and ledger wiring repeat across many families. |
 
 Unit 2 progress: process-local registry, owner lock, manifest, and production-profile runtime bounds now live in their named modules. `src/env.nu` still orchestrates lifecycle, but no longer owns those low-level helpers directly.
@@ -76,6 +76,10 @@ flowchart TD
 | Root-map plus WAL replay | `src/page_replay.nu` | env reopen, verify, cleaner preflight, salvage |
 | Cross-database page ownership | `src/page_catalog_verify.nu` | recovery, checkpoint preflight, verify, cleaner |
 | Read-only durable inspection | `src/page_inspect.nu` | verify, stats, backup, salvage, cleaner |
+
+## PageV2 Durable Inspection Path
+
+`src/page_checkpoint.nu`, `src/page_replay.nu`, `src/page_catalog_verify.nu`, and `src/page_inspect.nu` are the Unit 5 authority boundary. `page_catalog.nu` keeps the live catalog and allocator state, while cleaner, verify, stats, backup, and salvage use shared inspection/replay helpers so they do not each grow their own page-file/WAL assumptions. Compatibility wrappers remain around the original checkpoint and recovery functions to avoid format churn during this behavior-preserving refactor.
 
 The matrix is a review checklist. If an implementation unit duplicates parser, replay, profile, or verification logic for one of these facts, either move that logic into the intended owner or update the plan before proceeding.
 

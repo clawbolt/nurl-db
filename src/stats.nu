@@ -5,12 +5,10 @@ $ `stdlib/std/fs.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/engine.nu`
 $ `nurl-db/src/page_engine.nu`
-$ `nurl-db/src/page_file.nu`
 $ `nurl-db/src/page_catalog.nu`
-$ `nurl-db/src/page_recovery.nu`
+$ `nurl-db/src/page_inspect.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`
-$ `nurl-db/src/cleaner.nu`
 $ `nurl-db/src/lock.nu`
 $ `nurl-db/src/env.nu`
 
@@ -50,44 +48,12 @@ pub : DbStats {
     ^ total
 }
 
-@ __stats_page_file_bytes s home → !i NurlDbErr {
-    : String path ( page_file_path home )
-    ? ! ( file_exists ( string_data path ) ) {
-        ( string_free path )
-        ^ @ !i NurlDbErr { T 0 }
-    } {}
-    : !i IoErr size_r ( file_size ( string_data path ) )
-    ( string_free path )
-    ?? size_r {
-        T n → ^ @ !i NurlDbErr { T n }
-        F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbIo } }
-    }
-}
-
-@ __stats_cleaner_eligible_bytes s home → !i NurlDbErr {
-    : !( Vec CleanerFileUtilization ) NurlDbErr util_r ( cleaner_file_utilization_home home )
-    ?? util_r {
-        F e → ^ @ !i NurlDbErr { F e }
-        T util → {
-            : ~ i total 0
-            : ~ i k 0
-            ~ < k ( vec_len [CleanerFileUtilization] util ) {
-                : ?CleanerFileUtilization got ( vec_get [CleanerFileUtilization] util k )
-                ?? got { T u → = total + total . u obsolete_bytes F _ → {} }
-                = k + k 1
-            }
-            ( vec_free [CleanerFileUtilization] util )
-            ^ @ !i NurlDbErr { T total }
-        }
-    }
-}
-
 @ __stats_from_scan_catalog s home LogScanResult scan RecoveryInfo info PageCatalog catalog i lock_n i open_db i open_tx i open_cur i recovery_required → !DbStats NurlDbErr {
-    : !i NurlDbErr page_bytes_r ( __stats_page_file_bytes home )
+    : !i NurlDbErr page_bytes_r ( page_inspect_page_file_bytes home )
     ?? page_bytes_r {
         F e → ^ @ !DbStats NurlDbErr { F e }
         T page_bytes → {
-            : !i NurlDbErr cleaner_r ( __stats_cleaner_eligible_bytes home )
+            : !i NurlDbErr cleaner_r ( page_inspect_cleaner_eligible_bytes home )
             ?? cleaner_r {
                 F e → ^ @ !DbStats NurlDbErr { F e }
                 T cleaner_bytes → ^ @ !DbStats NurlDbErr { T @ DbStats {
@@ -131,7 +97,7 @@ pub @ stats_home s home → !DbStats NurlDbErr {
                     ^ @ !DbStats NurlDbErr { F e }
                 }
                 T info → {
-                    : !PageCatalog NurlDbErr cat_r ( page_recover_scan_with_home scan ( page_engine_default_page_size ) home T )
+                    : !PageCatalog NurlDbErr cat_r ( page_inspect_recover_scan_with_home scan ( page_engine_default_page_size ) home T )
                     ?? cat_r {
                         F e → {
                             ( log_scan_result_free scan )

@@ -11,6 +11,8 @@ $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_cache.nu`
 $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_checkpoint.nu`
+$ `nurl-db/src/page_replay.nu`
 $ `nurl-db/src/page_recovery.nu`
 $ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/txn.nu`
@@ -24,7 +26,7 @@ $ `nurl-db/src/txn.nu`
 }
 
 @ page_engine_recover_home s home i page_size → !PageCatalog NurlDbErr {
-    ^ ( page_recover_home home page_size )
+    ^ ( page_replay_recover_home home page_size )
 }
 
 @ page_engine_new_catalog → !PageCatalog NurlDbErr {
@@ -201,7 +203,7 @@ $ `nurl-db/src/txn.nu`
 
 @ page_engine_checkpoint_home PageCatalog catalog LogManager log s home i next_txn_id → !i NurlDbErr {
     ( page_catalog_set_next_txn_id catalog next_txn_id )
-    ^ ( page_catalog_checkpoint_home catalog log home )
+    ^ ( page_checkpoint_publish_home catalog log home )
 }
 
 @ page_engine_clean_home s home PageCatalog catalog i checkpoint_lsn → !CleanerStats NurlDbErr {

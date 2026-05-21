@@ -22,6 +22,10 @@ $ `nurl-db/src/page_overflow.nu`
 $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/page_cursor.nu`
 $ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_checkpoint.nu`
+$ `nurl-db/src/page_replay.nu`
+$ `nurl-db/src/page_catalog_verify.nu`
+$ `nurl-db/src/page_inspect.nu`
 $ `nurl-db/src/page_recovery.nu`
 $ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/format.nu`

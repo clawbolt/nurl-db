@@ -6,7 +6,8 @@ $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/engine.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_catalog.nu`
-$ `nurl-db/src/page_recovery.nu`
+$ `nurl-db/src/page_catalog_verify.nu`
+$ `nurl-db/src/page_inspect.nu`
 $ `nurl-db/src/log.nu`
 $ `nurl-db/src/recovery.nu`
 $ `nurl-db/src/stats.nu`
@@ -50,28 +51,7 @@ pub : VerifyReport {
 }
 
 @ __verify_catalog_from_scan s home LogScanResult scan → !PageCatalog NurlDbErr {
-    : !PageCatalog NurlDbErr cat_r ( page_recover_scan_with_home scan ( page_engine_default_page_size ) home T )
-    ?? cat_r {
-        F e → ^ @ !PageCatalog NurlDbErr { F e }
-        T catalog → {
-            : !v NurlDbErr structural ( page_catalog_verify catalog )
-            ?? structural {
-                F e → {
-                    ( page_catalog_free catalog )
-                    ^ @ !PageCatalog NurlDbErr { F e }
-                }
-                T _ → {}
-            }
-            : !v NurlDbErr policy ( page_catalog_verify_space_policy catalog )
-            ?? policy {
-                F e → {
-                    ( page_catalog_free catalog )
-                    ^ @ !PageCatalog NurlDbErr { F e }
-                }
-                T _ → ^ @ !PageCatalog NurlDbErr { T catalog }
-            }
-        }
-    }
+    ^ ( page_inspect_verified_catalog_from_scan home scan ( page_engine_default_page_size ) )
 }
 
 pub @ verify_home s home → !VerifyReport NurlDbErr {
@@ -140,12 +120,7 @@ pub @ verify_home s home → !VerifyReport NurlDbErr {
 pub @ env_verify Environment env → !VerifyReport NurlDbErr {
     : *EnvState st # *EnvState . env ctl
     ? ( engine_is_page_v2 . . st config engine ) {
-        : !v NurlDbErr live_structure ( page_catalog_verify . st page_catalog )
-        ?? live_structure {
-            F e → ^ @ !VerifyReport NurlDbErr { F e }
-            T _ → {}
-        }
-        : !v NurlDbErr live_policy ( page_catalog_verify_space_policy . st page_catalog )
+        : !v NurlDbErr live_policy ( page_catalog_verify_all . st page_catalog )
         ?? live_policy {
             F e → ^ @ !VerifyReport NurlDbErr { F e }
             T _ → {}

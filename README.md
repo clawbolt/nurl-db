@@ -63,8 +63,11 @@ Intentionally omitted for now:
 - `src/page_btree_verify.nu`: verification helpers shared by structural checks and overflow traversal
 - `src/page_btree.nu`: v2 page-backed ordered index and structural verification helpers
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
-- `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
-- `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
+- `src/page_catalog.nu`: v2 named database catalog and allocator/free-list state
+- `src/page_checkpoint.nu`: root-map checkpoint compatibility and publish/load entry points
+- `src/page_replay.nu`: v2 checkpoint-aware WAL replay entry points
+- `src/page_catalog_verify.nu`: catalog structural and space-policy verification boundary
+- `src/page_inspect.nu`: shared read-only durable inspection helpers for cleaner, verify, stats, backup, and salvage
 - `src/verify.nu`: manifest/WAL/page-catalog verification reports
 - `src/backup.nu`: close-required backup and restore helpers
 - `src/salvage.nu`: read-only best-effort key/value export

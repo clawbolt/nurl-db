@@ -365,7 +365,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - `src/page_btree.nu` becomes a facade plus orchestration layer.
 - On-disk page bytes remain compatible with pre-refactor tests.
 
-- [ ] **Unit 5: Refactor PageV2 Catalog, Checkpoint, Recovery, and Cleaner Authority**
+- [x] **Unit 5: Refactor PageV2 Catalog, Checkpoint, Recovery, and Cleaner Authority**
 
 **Goal:** Make root-map/catalog/page-file/WAL authority explicit and shared across recovery, cleaner, verify, backup, salvage, and stats.
 
