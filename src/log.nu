@@ -510,6 +510,13 @@ $ `nurl-db/src/format.nu`
     }
 }
 
+@ log_checkpoint_sync LogManager lm → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_checkpoint_sync ) ) {
+        ^ @ !v NurlDbErr { F ( __db_io ) }
+    } {}
+    ^ ( log_sync lm )
+}
+
 @ __log_rotate_if_needed LogManager lm i record_len → !v NurlDbErr {
     : *LogState st # *LogState . lm ctl
     ? & > . st current_offset 0 > + . st current_offset record_len . st log_file_max {
@@ -566,10 +573,10 @@ $ `nurl-db/src/format.nu`
             ?? . st durability {
                 Sync → {
                     ? ( fault_should_fail ( fault_wal_sync ) ) {
-                        ^ @ !i NurlDbErr { F ( __db_io ) }
+                        ^ @ !i NurlDbErr { F @ NurlDbErr { DbDurabilityAmbiguous } }
                     } {}
                     : !v IoErr sy ( durable_file_sync . st file )
-                    ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F ( __db_io ) } }
+                    ?? sy { T _ → {} F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbDurabilityAmbiguous } } }
                 }
                 _ → {}
             }

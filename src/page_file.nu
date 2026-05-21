@@ -80,6 +80,32 @@ $ `nurl-db/src/page_format.nu`
     }
 }
 
+@ page_file_open_existing s home i page_size → !PageFile NurlDbErr {
+    ? < page_size ( page_header_len ) {
+        ^ @ !PageFile NurlDbErr { F @ NurlDbErr { DbLengthMismatch } }
+    } {}
+    : String path ( page_file_path home )
+    ? ! ( file_exists ( string_data path ) ) {
+        ( string_free path )
+        ^ @ !PageFile NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+    } {}
+    : !DurableFile IoErr opened ( durable_file_open ( string_data path ) `r+b` )
+    ?? opened {
+        F _ → {
+            ( string_free path )
+            ^ @ !PageFile NurlDbErr { F ( __page_file_io ) }
+        }
+        T file → {
+            : *PageFileState st # *PageFileState ( nurl_alloc Z PageFileState )
+            = . st home ( string_from home )
+            = . st path path
+            = . st page_size page_size
+            = . st file file
+            ^ @ !PageFile NurlDbErr { T @ PageFile { # s st } }
+        }
+    }
+}
+
 @ page_file_page_size PageFile pf → i {
     : *PageFileState st # *PageFileState . pf ctl
     ^ . st page_size

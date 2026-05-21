@@ -4,6 +4,13 @@ version = "0.1.0"
 description = "Clean-room JE-style embedded key/value store experiments in NURL"
 license = "MIT OR Apache-2.0"
 
+[package.metadata.nurl-db]
+limited-production-profile = "page-v2-limited-production-2026-05"
+default-engine = "legacy"
+page-v2-default-candidate = false
+page-v2-coverage-profile = "release"
+page-v2-coverage-floor = 4200
+
 [dependencies]
 # Tests currently create a temporary import root with symlinks:
 #   stdlib  -> ../nurl-repo/stdlib

@@ -22,6 +22,12 @@ pub : CleanerStats {
     i bytes_removed
     i obsolete_bytes
     i checkpoint_lsn
+    i retained_log_files
+    i page_file_bytes
+    i free_pages
+    i retired_pages
+    i checkpoint_file
+    i latest_log_file
 }
 
 @ __cleaner_file_utilization_from_scan RecoveryInfo info LogScanResult scan → !( Vec CleanerFileUtilization ) NurlDbErr {
@@ -137,6 +143,10 @@ pub @ cleaner_file_utilization_home s home → !( Vec CleanerFileUtilization ) N
                 ?? got {
                     T u → {
                         ? < . u file_id . info latest_checkpoint_file {
+                            ? ( fault_should_fail ( fault_cleaner_delete ) ) {
+                                ( vec_free [CleanerFileUtilization] util )
+                                ^ @ !CleanerStats NurlDbErr { F @ NurlDbErr { DbIo } }
+                            } {}
                             : !v NurlDbErr del_r ( log_delete_file home . u file_id )
                             ?? del_r {
                                 F e → {
@@ -166,6 +176,12 @@ pub @ cleaner_file_utilization_home s home → !( Vec CleanerFileUtilization ) N
                 bytes_removed
                 obsolete_bytes
                 checkpoint_lsn
+                - files_before files_removed
+                0
+                0
+                0
+                . info latest_checkpoint_file
+                . scan highest_file_id
             } }
         }
     }

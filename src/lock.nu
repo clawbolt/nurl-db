@@ -51,21 +51,23 @@ $ `nurl-db/src/tree.nu`
 }
 
 @ lock_release_txn LockTable lt i txn_id → v {
-    : ~ i k 0
-    ~ < k ( vec_len [LockEntry] . lt entries ) {
-        : ?LockEntry got ( vec_get [LockEntry] . lt entries k )
-        ?? got {
-            T e → {
-                ? == . e txn_id txn_id {
-                    : ?LockEntry removed ( vec_remove [LockEntry] . lt entries k )
-                    ?? removed { T r → ( __lock_entry_free r ) F _ → {} }
-                } {
-                    = k + k 1
+    ? ! ( fault_should_fail ( fault_lock_cleanup ) ) {
+        : ~ i k 0
+        ~ < k ( vec_len [LockEntry] . lt entries ) {
+            : ?LockEntry got ( vec_get [LockEntry] . lt entries k )
+            ?? got {
+                T e → {
+                    ? == . e txn_id txn_id {
+                        : ?LockEntry removed ( vec_remove [LockEntry] . lt entries k )
+                        ?? removed { T r → ( __lock_entry_free r ) F _ → {} }
+                    } {
+                        = k + k 1
+                    }
                 }
+                F _ → = k + k 1
             }
-            F _ → = k + k 1
         }
-    }
+    } {}
 }
 
 @ lock_count LockTable lt → i {

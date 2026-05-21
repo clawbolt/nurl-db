@@ -1,0 +1,8 @@
+# Curated PageV2 crash/replay seeds.
+17
+42
+99
+123
+2026
+31415
+65537

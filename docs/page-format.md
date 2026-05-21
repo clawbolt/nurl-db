@@ -19,18 +19,28 @@ Page types currently reserved:
 
 - `1`: leaf page
 - `2`: internal page
+- `3`: overflow page
 
 Current experimental payload shapes:
 
-- leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- legacy leaf page: `u32 entry_count`, then for each entry `u32 key_len`, key bytes, `u32 value_len`, value bytes
+- current leaf page: magic `NBL2`, `u32 entry_count`, then for each entry `u32 key_len`, key bytes, a value tag, and either inline bytes or an overflow reference
 - internal page: `u32 child_count`, then for each child `u64 child_page_id`, `u32 first_key_len`, first key bytes
+- overflow page: magic `NOV2`, `u64 next_overflow_page_id` where `0` ends the chain, `u32 chunk_len`, chunk bytes
 
-The first internal-page shape is enough for the initial root-split milestone and cursor traversal tests. It is not a final high-fanout B+tree page layout.
+The internal-page shape now supports recursive multi-level trees for correctness and recovery tests. It is still not a final high-fanout B+tree page layout.
 
 The v1 page checksum is intentionally simple while the engine is experimental: sum every byte in the fixed-size page modulo 2^32, excluding the checksum field itself. The decoder rejects bad magic, unsupported versions, unknown page types, length mismatches, page id mismatches, checksum mismatches, and non-zero padding.
 
-Page files currently use a single `pages-v2.ndp` file under the environment home. Page id `N` is stored at byte offset `N * page_size`. The page file layer only provides durable positional reads, writes, sync, truncate, close, and validation. B+tree structure, page allocation, checkpoint publication, and recovery semantics are intentionally left to later v2 units.
+Page files currently use a single `pages-v2.ndp` file under the environment home. Page id `N` is stored at byte offset `N * page_size`. The page file layer provides durable positional reads, writes, sync, truncate, close, and validation. `PageV2` checkpoint publication now flushes dirty B+tree pages into this file before writing a root-map checkpoint to the WAL.
 
-V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpoint`) rather than inside the page file header. Its payload uses magic `NCP2` and records the catalog, per-database root/next-page metadata, and a snapshot of entries for the current experimental recovery path. Recovery keeps transaction write sets that were pending at the checkpoint boundary so a later commit can still become visible. The snapshot portion keeps recovery deterministic while the project is still proving WAL ordering; a later page-file reload unit can narrow recovery to durable root maps once global page allocation and page-file ownership are finalized.
+V2 checkpoint metadata lives in the `.ndb` WAL as record type `9` (`page-checkpoint`) rather than inside the page file header. Its payload uses magic `NCP2`.
 
-The current v2 format is a crash-safety milestone, not a production performance format. It has no freelist, overflow pages, merge/rebalance, page reuse, or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.
+- Checkpoint payload version `1` is the historical snapshot-assisted format. It includes root/next-page metadata plus entry snapshots and remains readable for compatibility tests.
+- Checkpoint payload version `2` is the legacy root-map format. It records page size, next ids, page-file identity, and per-database root/next-page metadata. It does not contain entry snapshots and remains readable for compatibility.
+- Checkpoint payload version `3` is the previous root-map format. It adds an environment-wide page allocation frontier before the page-file identity so all named databases share a single non-overlapping page-id space inside `pages-v2.ndp`.
+- Checkpoint payload version `4` is the current root-map format. It adds a checkpoint-safe free-page id list after the allocation frontier and before the page-file identity. Pages retired by writes are not reusable until a version `4` checkpoint has flushed the new roots and synced the checkpoint record.
+
+Recovery loads the newest valid checkpoint. For root-map versions `2`, `3`, and `4`, it validates `pages-v2.ndp`, reads each referenced root page and current leaf children from the page file, rejects bad page magic/checksum/id/version/LSN, restores pending pre-checkpoint transactions, then replays WAL records after the checkpoint. Recovery never falls back to snapshot entries when a root map fails page-file validation.
+
+The current v2 format is a crash-safety milestone, not a production performance format. It has an environment-scoped page-id allocator primitive for named database tree construction, overflow chains for large values, checkpoint-published free-page reuse, conservative leaf/internal sibling merge/redistribution, and a no-mergeable-sibling space policy verifier, but no cleaner-driven page compaction or record-level cleaner yet. See `docs/production-v2.md` for the supported boundary.

@@ -20,6 +20,13 @@
     DbBadPageType
     DbPageTooLarge
     DbPageIdMismatch
+    DbProductionProfile
+    DbManifestMismatch
+    DbDurabilityAmbiguous
+    DbRecoveryRequired
+    DbBackupTargetExists
+    DbBackupRequiresClosed
+    DbVerifyFailed
 }
 
 @ ndb_err_msg NurlDbErr e → s {
@@ -39,6 +46,13 @@
         DbBadPageType → `bad page type`
         DbPageTooLarge → `page payload too large`
         DbPageIdMismatch → `page id mismatch`
+        DbProductionProfile → `unsupported production profile`
+        DbManifestMismatch → `environment manifest mismatch`
+        DbDurabilityAmbiguous → `durability ambiguous`
+        DbRecoveryRequired → `recovery required`
+        DbBackupTargetExists → `backup target exists`
+        DbBackupRequiresClosed → `backup requires closed environment`
+        DbVerifyFailed → `verification failed`
     }
 }
 
@@ -61,6 +75,11 @@
 @ fault_tail_truncate → i { ^ 8 }
 @ fault_close → i { ^ 9 }
 @ fault_page_flush → i { ^ 10 }
+@ fault_commit_apply → i { ^ 11 }
+@ fault_cleaner_delete → i { ^ 12 }
+@ fault_manifest_write → i { ^ 13 }
+@ fault_lock_cleanup → i { ^ 14 }
+@ fault_backup → i { ^ 15 }
 
 @ fault_reset → v {
     = __fault_point ( fault_none )

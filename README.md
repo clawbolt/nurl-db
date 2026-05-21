@@ -1,8 +1,8 @@
 # nurl-db
 
-`nurl-db` is an experimental, clean-room, Berkeley DB Java Edition-inspired embedded key/value store written in NURL.
+`nurl-db` is a clean-room, Berkeley DB Java Edition-inspired embedded key/value store written in NURL.
 
-It is not Oracle Berkeley DB, not file-format compatible with Berkeley DB Java Edition, and not a production database. The current goal is to provide a small NURL-native storage engine for studying environment handles, named databases, ordered keys, transactions, checkpoints, recovery, and log cleaning.
+It is not Oracle Berkeley DB and is not file-format compatible with Berkeley DB Java Edition. The legacy engine remains the default. `PageV2` now has a narrow limited-production candidate profile, but nurl-db is not a general-purpose production database and should not be used outside the documented profile.
 
 ## Status
 
@@ -20,31 +20,45 @@ Implemented:
 - Same-process duplicate `env_open` protection for the same home directory
 - Explicit storage engine selection in `EnvConfig`; the current legacy engine remains the default
 - Experimental opt-in `PageV2` engine behind the same environment, database, transaction, cursor, and binding APIs
-- Deterministic fault-injection tests for WAL/checkpoint/page-write crash-safety boundaries
+- Deterministic fault-injection tests for WAL, checkpoint, page I/O, manifest, lock cleanup, cleaner, close, and recovery boundaries
+- Model-oracle, randomized operation, corruption-matrix, crash-safety, and soak harnesses for the `PageV2` hardening path
+- Operational `PageV2` helpers for verify, close-required backup/restore, read-only salvage export, and stats/diagnostics
+- Benchmark runner, compatibility policy, and release-gate documentation for the limited `PageV2` production candidate
+- A 50x logical-case coverage gate with release evidence templates for limited-production recommendations
+- A `PageV2` production profile guard that requires `Sync` durability, writes a package manifest, and holds an owner lock while the environment is open
+- `PageV2` root-map checkpoints that flush dirty pages to `pages-v2.ndp` before publishing durable roots and the environment-wide page allocation frontier
+- `PageV2` checkpoint preflight that refuses to publish a root map when structural catalog verification fails
+- Multi-level `PageV2` leaf/internal B+tree pages with recursive recovery loading, tree-descent point lookup, copy-on-write point updates, no-split inserts, split propagation, delete collapse/root compression, conservative leaf/internal sibling merge/redistribution, snapshot cursors, overflow pages for large values, an environment-scoped page-id allocator primitive for named databases, checkpoint-published reusable free pages, tree/catalog structural verification helpers, and an explicit no-mergeable-sibling space policy verifier
 
 Intentionally omitted for now:
 
 - Berkeley DB Java Edition API or file-format compatibility
-- Multi-process environment locking; the current guard is process-local only
+- Multi-process shared access; a production owner lock rejects a second process owner, but concurrent shared opens are still out of scope
 - Background cleaner/checkpointer daemons
 - Secondary indexes, duplicate databases, query language, object persistence annotations
 - Replication, elections, network restore, HA, JTA, JCA, JMX
-- A production-grade high-fanout B+tree with merge/rebalance, freelist reuse, overflow pages, and page-file-root recovery
-- `PageV2` log cleaning and record-level compaction
+- Cleaner-driven record compaction, GB-scale claims, online backup, and default-engine promotion
 
 ## Layout
 
 - `src/db.nu`: public umbrella import
 - `src/fault.nu`: package-owned fault-injection vocabulary for tests
 - `src/engine.nu`: storage engine selection helpers
+- `src/env_lock.nu`: documented owner-lock boundary; runtime helpers currently live in `src/env.nu`
+- `src/manifest.nu`: documented manifest boundary; runtime helpers currently live in `src/env.nu`
 - `src/page_engine.nu`: experimental v2 page engine entry points
 - `src/page_format.nu`: experimental v2 fixed-page encoder/decoder
+- `src/page_alloc.nu`: page-id allocator primitive for v2 tree work
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
-- `src/page_btree.nu`: minimal v2 page-backed ordered index
+- `src/page_btree.nu`: v2 page-backed ordered index and structural verification helpers
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/page_catalog.nu`: v2 named database catalog and checkpoint payload
 - `src/page_recovery.nu`: v2 checkpoint-aware WAL replay
+- `src/verify.nu`: manifest/WAL/page-catalog verification reports
+- `src/backup.nu`: close-required backup and restore helpers
+- `src/salvage.nu`: read-only best-effort key/value export
+- `src/stats.nu`: closed-home and live-environment diagnostics
 - `src/env.nu`: environment, database, transactions, checkpoint, cleaner entry points
 - `src/log.nu`: `.ndb` log files, LSNs, scan/open/delete helpers
 - `src/tree.nu`: sorted byte-key index
@@ -53,6 +67,14 @@ Intentionally omitted for now:
 - `src/cleaner.nu`: conservative log utilization and file retirement
 - `src/bind.nu`: string and integer convenience bindings
 - `docs/production-v2.md`: current PageV2 guarantees, limits, and verification notes
+- `docs/test-matrix.md`: current deterministic fault, randomized, corruption, crash, and soak gates
+- `docs/benchmarks.md`: current benchmark command and local baseline
+- `docs/compatibility.md`: package-owned manifest/WAL/page/checkpoint compatibility rules
+- `docs/release-gates.md`: limited-production and default-engine candidate gates
+- `docs/test-coverage-50x.md`: logical-case coverage profile, category floors, and release coverage command
+- `docs/release-evidence-template.md`: evidence template for limited-production recommendations
+- `docs/operations.md`: supported verify, backup, restore, salvage, stats, checkpoint, clean, and lock procedures
+- `docs/troubleshooting.md`: operational error handling guide
 - `tests/`: package-local deterministic tests
 - `tests/run_crash_safety.sh`: optional crash-safety worker harness
 - `examples/`: small runnable NURL programs
@@ -79,6 +101,17 @@ Open an environment and database:
 : !Environment NurlDbErr opened ( env_open cfg )
 ```
 
+The staged production profile is stricter. It must explicitly select `PageV2`, `Sync` durability, and `production`:
+
+```nu
+= . cfg engine @ StorageEngine { PageV2 }
+= . cfg durability @ DurabilityPolicy { Sync }
+= . cfg production T
+: !Environment NurlDbErr opened ( env_open cfg )
+```
+
+That mode creates or validates `MANIFEST` and holds `owner.lock` under the environment home while the environment is open. Unsupported production combinations return `DbProductionProfile`; manifest mismatches return `DbManifestMismatch`. The current named profile is `page-v2-limited-production-2026-05`; it is limited to single-owner ordered KV workloads up to 10,000 records, 256-byte keys, and 4,096-byte values. Production write paths enforce those bounds and return `DbProductionProfile` when a put/delete would leave the supported profile.
+
 See `examples/page_v2_basic.nu`, `examples/page_v2_recovery.nu`, and `docs/production-v2.md` for the current PageV2 boundary.
 
 The raw storage API uses owned `Vec[u]` buffers:
@@ -100,11 +133,15 @@ The binding helpers allocate and free those buffers for common scalar cases:
 
 String getters return an owned `String`; call `string_free` when done. Raw getters return owned `Vec[u]`; call `vec_free [u]`. Handles must be closed or freed explicitly: `env_close`, `database_free`, `transaction_free`, and `cursor_free`. Free cursor, transaction, and database handles before closing their environment; `env_close` returns `DbHandleOpen` while child handles are still live.
 
+If `env_close` returns `DbIo`, the close did not complete and the `Environment` handle remains owned by the caller. Retry `env_close` after the transient failure clears; duplicate opens stay rejected until close succeeds. If only the production manifest clean-marker write fails during close, nurl-db leaves the manifest dirty, releases the owner lock, and returns success so the next open runs the normal recovery path.
+
 Integer bindings use an 8-byte big-endian encoding. Cursor order matches numeric order for non-negative integers encoded with these helpers. Negative integer ordering is not currently promised.
 
 Only one live `Environment` may be open for a home directory inside the current process. A duplicate open returns `DbEnvOpen`; closing the first environment releases the process-local registry entry so a later reopen can proceed.
 
-Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`.
+Production mode also creates an environment-owner lock directory. That lock is for single-owner exclusion only; it does not make multi-process shared access supported.
+
+Explicit transactions close on storage append failure. If `transaction_put` or `transaction_delete` cannot write its log record, nurl-db releases that transaction's locks, clears its private write set, marks the transaction inactive, and returns the original error. Later calls on that transaction return `DbTxnClosed`. If a `PageV2` commit record is already visible in WAL but live tree application fails, `transaction_commit` returns `DbRecoveryRequired`; close the environment and reopen it so recovery can replay the committed record from the log.
 
 ## Running
 
@@ -123,13 +160,31 @@ Examples can be compiled with the same import-root convention used by `tests/run
 - `examples/scan.nu`
 - `examples/recovery.nu`
 - `examples/transaction.nu`
+- `examples/verify.nu`
+- `examples/backup_restore.nu`
 
 ## Maintenance Operations
 
 `env_checkpoint env` writes a durable snapshot of the catalog, visible data, and next id counters. It refuses to run while record locks are held.
 
-`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. This is intentionally conservative: it reduces space after log rotation without claiming record-level compaction yet.
+`env_clean env` writes a fresh checkpoint, syncs it, derives the checkpoint's log file from the checkpoint LSN, then deletes only lower-numbered log files. For `PageV2`, cleaning first runs catalog verification and recovery preflight through the same root-map/page-file/WAL path used by reopen. Cleaner stats include retained log files, page-file bytes, and checkpoint-published free/retired page counts. This is intentionally conservative: it reduces WAL space after log rotation and safely publishes reusable page ids without claiming record-level compaction yet.
+
+`verify_home home` and `env_verify env` validate the manifest/WAL/page-catalog path and return a `VerifyReport`. `stats_home home` and `env_stats env` report WAL bytes, checkpoint age, page/catalog counters, cleaner eligibility, locks, handles, and recovery-required state.
+
+`backup_home source target` is close-required: it refuses an open source, copies the manifest, page file, and WAL files, then verifies the target before returning success. `restore_home backup target` uses the same copy-and-verify path. `salvage_home home` is read-only and can export recoverable `PageCatalogKv` records from the normal recovery path or a WAL-only fallback when the page file is damaged.
+
+See `docs/operations.md` and `docs/troubleshooting.md` for procedures and failure handling.
+
+`tests/run_benchmarks.sh` records the current small-corpus benchmark baseline for put/get/update/delete/scan/transaction/checkpoint/recovery/verify/backup/restore. See `docs/benchmarks.md`.
+
+`tests/run_coverage_matrix.sh` is the coverage entry point. Normal development uses the fast profile; a limited-production recommendation must use the release profile and capture its evidence lines:
+
+```sh
+NURL_DB_COVERAGE_PROFILE=release tests/run_coverage_matrix.sh
+```
+
+Passing that gate does not make `PageV2` the default engine.
 
 ## File Format
 
-The on-disk formats are package-owned and versioned. Early data files may not be forward-compatible. See `docs/format.md` for the current v1 WAL record layout and `docs/page-format.md` for the experimental v2 fixed-page format.
+The on-disk formats are package-owned and versioned. Back up and verify before opening an environment with a newer package version; downgrades are unsupported unless a release explicitly says otherwise. See `docs/format.md`, `docs/page-format.md`, and `docs/compatibility.md`.

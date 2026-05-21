@@ -3,10 +3,13 @@
 $ `stdlib/core/string.nu`
 $ `stdlib/core/vec.nu`
 $ `stdlib/std/bytes.nu`
+$ `stdlib/std/fs.nu`
+$ `stdlib/std/path.nu`
 $ `nurl-db/src/config.nu`
 $ `nurl-db/src/engine.nu`
 $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_catalog.nu`
+$ `nurl-db/src/page_cleaner.nu`
 $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/errors.nu`
 $ `nurl-db/src/format.nu`
@@ -44,9 +47,16 @@ $ `nurl-db/src/cleaner.nu`
     i open_databases
     i open_transactions
     i open_cursors
+    b recovery_required
+    EnvOwnerLock owner_lock
 }
 
 : Environment { s ctl }
+
+: EnvOwnerLock {
+    String path
+    b held
+}
 
 : ~ s __env_open_registry ``
 : ~ i __env_open_registry_count 0
@@ -142,6 +152,245 @@ $ `nurl-db/src/cleaner.nu`
         ( nurl_poke __env_open_registry * last_idx 8 0 )
         = __env_open_registry_count last_idx
     } {}
+}
+
+@ env_home_is_open s home → b {
+    ^ >= ( __env_registry_find home ) 0
+}
+
+@ env_owner_lock_none → EnvOwnerLock {
+    ^ @ EnvOwnerLock { ( string_new ) F }
+}
+
+@ env_owner_lock_path s home → String {
+    ^ ( path_join home `owner.lock` )
+}
+
+@ __env_lock_ensure_home s home → !v NurlDbErr {
+    ? ( file_exists home ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    : !v IoErr created ( dir_create home )
+    ?? created {
+        T _ → {
+            : !v IoErr _ ( dir_sync home )
+            ^ @ !v NurlDbErr { T 0 }
+        }
+        F e → {
+            ?? e {
+                AlreadyExists → ^ @ !v NurlDbErr { T 0 }
+                _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+            }
+        }
+    }
+}
+
+@ env_owner_lock_acquire s home → !EnvOwnerLock NurlDbErr {
+    : !v NurlDbErr home_r ( __env_lock_ensure_home home )
+    ?? home_r {
+        F e → ^ @ !EnvOwnerLock NurlDbErr { F e }
+        T _ → {
+            : String lock_path ( env_owner_lock_path home )
+            : !v IoErr made ( dir_create ( string_data lock_path ) )
+            ?? made {
+                T _ → {
+                    : !v IoErr _ ( dir_sync home )
+                    ^ @ !EnvOwnerLock NurlDbErr { T @ EnvOwnerLock { lock_path T } }
+                }
+                F e → {
+                    ( string_free lock_path )
+                    ?? e {
+                        AlreadyExists → ^ @ !EnvOwnerLock NurlDbErr { F @ NurlDbErr { DbEnvOpen } }
+                        _ → ^ @ !EnvOwnerLock NurlDbErr { F @ NurlDbErr { DbIo } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ env_owner_lock_release EnvOwnerLock lock → v {
+    ? . lock held {
+        ? ( file_exists ( string_data . lock path ) ) {
+            : !v IoErr _ ( dir_remove ( string_data . lock path ) )
+        } {}
+    } {}
+    ( string_free . lock path )
+}
+
+@ manifest_file_path s home → String {
+    ^ ( path_join home `MANIFEST` )
+}
+
+@ manifest_payload_state EnvConfig cfg s state → String {
+    : String out ( string_with_cap 192 )
+    ( string_push_str out `NURLDB-MANIFEST-1\n` )
+    ( string_push_str out `engine=` )
+    ( string_push_str out ( storage_engine_name . cfg engine ) )
+    ( string_push_str out `\n` )
+    ( string_push_str out `durability=` )
+    ( string_push_str out ( durability_name . cfg durability ) )
+    ( string_push_str out `\n` )
+    ( string_push_str out `page-size=` )
+    ( string_push_int out ( page_engine_default_page_size ) )
+    ( string_push_str out `\n` )
+    ( string_push_str out `page-file=pages-v2.ndp\n` )
+    ( string_push_str out `log-magic=NDB1\n` )
+    ( string_push_str out `state=` )
+    ( string_push_str out state )
+    ( string_push_str out `\n` )
+    ^ out
+}
+
+@ manifest_identity_matches String got EnvConfig cfg → b {
+    : ( Vec String ) lines ( string_split got `\n` )
+    : i line_count ( vec_len [String] lines )
+    : ~ b count_ok == line_count 7
+    ? == line_count 8 {
+        ? ( __manifest_line_matches_raw lines 7 `` ) {
+            = count_ok T
+        } {}
+    } {}
+    ? ! count_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 0 `NURLDB-MANIFEST-1` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    : String engine_line ( string_new )
+    ( string_push_str engine_line `engine=` )
+    ( string_push_str engine_line ( storage_engine_name . cfg engine ) )
+    : b engine_ok ( __manifest_line_matches_string lines 1 engine_line )
+    ( string_free engine_line )
+    ? ! engine_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    : String durability_line ( string_new )
+    ( string_push_str durability_line `durability=` )
+    ( string_push_str durability_line ( durability_name . cfg durability ) )
+    : b durability_ok ( __manifest_line_matches_string lines 2 durability_line )
+    ( string_free durability_line )
+    ? ! durability_ok {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 3 `page-size=4096` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 4 `page-file=pages-v2.ndp` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_line_matches_raw lines 5 `log-magic=NDB1` ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ? ! ( __manifest_state_line_ok lines 6 ) {
+        ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+        ^ F
+    } {}
+    ( vec_free_with [String] lines \ String line → v { ( string_free line ) } )
+    ^ T
+}
+
+@ __manifest_line_matches_raw ( Vec String ) lines i idx s expected → b {
+    : ?String line_opt ( vec_get [String] lines idx )
+    ?? line_opt {
+        T line → ^ == ( nurl_str_eq ( string_data line ) expected ) 1
+        F _ → {}
+    }
+    ^ F
+}
+
+@ __manifest_line_matches_string ( Vec String ) lines i idx String expected → b {
+    : ?String line_opt ( vec_get [String] lines idx )
+    ?? line_opt {
+        T line → ^ ( string_eq line expected )
+        F _ → {}
+    }
+    ^ F
+}
+
+@ __manifest_state_line_ok ( Vec String ) lines i idx → b {
+    ^ | ( __manifest_line_matches_raw lines idx `state=clean` ) ( __manifest_line_matches_raw lines idx `state=dirty` )
+}
+
+@ manifest_page_v2_sync_identity_matches String got → b {
+    : EnvConfig cfg ( env_config_default `` )
+    = . cfg engine @ StorageEngine { PageV2 }
+    = . cfg durability @ DurabilityPolicy { Sync }
+    = . cfg production T
+    : b ok ( manifest_identity_matches got cfg )
+    ( env_config_free cfg )
+    ^ ok
+}
+
+@ manifest_write_state EnvConfig cfg s state → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_manifest_write ) ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
+    : String path ( manifest_file_path ( string_data . cfg home ) )
+    : String payload ( manifest_payload_state cfg state )
+    : !v IoErr wr ( write_file ( string_data path ) ( string_data payload ) )
+    ?? wr {
+        F _ → {
+            ( string_free path )
+            ( string_free payload )
+            ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+        }
+        T _ → {
+            : !v IoErr _ ( dir_sync ( string_data . cfg home ) )
+            ( string_free path )
+            ( string_free payload )
+            ^ @ !v NurlDbErr { T 0 }
+        }
+    }
+}
+
+@ manifest_validate_production_profile EnvConfig cfg → !v NurlDbErr {
+    ? ! ( engine_is_page_v2 . cfg engine ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    ?? . cfg durability {
+        Sync → ^ @ !v NurlDbErr { T 0 }
+        _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    }
+}
+
+@ manifest_validate_or_create EnvConfig cfg → !v NurlDbErr {
+    : !v NurlDbErr profile_r ( manifest_validate_production_profile cfg )
+    ?? profile_r {
+        F e → ^ @ !v NurlDbErr { F e }
+        T _ → {
+            : String path ( manifest_file_path ( string_data . cfg home ) )
+            ? ( file_exists ( string_data path ) ) {
+                : !String IoErr read_r ( read_file ( string_data path ) )
+                ?? read_r {
+                    F _ → {
+                        ( string_free path )
+                        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+                    }
+                    T got → {
+                        : b same ( manifest_identity_matches got cfg )
+                        ( string_free got )
+                        ( string_free path )
+                        ? same {
+                            ^ ( manifest_write_state cfg `dirty` )
+                        } {
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbManifestMismatch } }
+                        }
+                    }
+                }
+            } {
+                ( string_free path )
+                ^ ( manifest_write_state cfg `dirty` )
+            }
+        }
+    }
 }
 
 @ __catalog_find ( Vec DbEntry ) catalog s name → ?DbEntry {
@@ -269,6 +518,9 @@ $ `nurl-db/src/cleaner.nu`
 }
 
 @ __apply_writes *EnvState st ( Vec TxnWrite ) writes → !v NurlDbErr {
+    ? ( fault_should_fail ( fault_commit_apply ) ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+    } {}
     : i n ( vec_len [TxnWrite] writes )
     : ~ i k 0
     ~ < k n {
@@ -282,6 +534,156 @@ $ `nurl-db/src/cleaner.nu`
                 ? == . w kind ( txn_write_delete_kind ) {
                     : !b NurlDbErr dr ( __apply_delete st . w db_id . w key )
                     ?? dr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __env_recovery_required *EnvState st → !v NurlDbErr {
+    ? . st recovery_required {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __page_v2_visible_exists *EnvState st i db_id ( Vec u ) key → b {
+    : ?( Vec u ) got ( page_catalog_get . st page_catalog db_id key )
+    ?? got {
+        T value → {
+            ( vec_free [u] value )
+            ^ T
+        }
+        F empty → {
+            ( vec_free [u] empty )
+            ^ F
+        }
+    }
+}
+
+@ __page_v2_projected_count_after_put *EnvState st i db_id ( Vec TxnWrite ) writes ( Vec u ) key → i {
+    : ~ i projected ( page_catalog_count . st page_catalog db_id )
+    : i n ( vec_len [TxnWrite] writes )
+    : ~ i k 0
+    ~ < k n {
+        : ?TxnWrite got ( vec_get [TxnWrite] writes k )
+        ?? got {
+            T w → {
+                ? & == . w db_id db_id ! ( bytes_eq . w key key ) {
+                    : b base_exists ( __page_v2_visible_exists st db_id . w key )
+                    ? == . w kind ( txn_write_put_kind ) {
+                        ? ! base_exists { = projected + projected 1 } {}
+                    } {}
+                    ? == . w kind ( txn_write_delete_kind ) {
+                        ? base_exists { = projected - projected 1 } {}
+                    } {}
+                } {}
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ? ! ( __page_v2_visible_exists st db_id key ) {
+        = projected + projected 1
+    } {}
+    ^ projected
+}
+
+@ __page_v2_production_key_bounds *EnvState st ( Vec u ) key → !v NurlDbErr {
+    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    ? > ( vec_len [u] key ) ( page_v2_limited_production_max_key_bytes ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __page_v2_production_put_bounds *EnvState st i db_id ( Vec TxnWrite ) writes ( Vec u ) key ( Vec u ) value → !v NurlDbErr {
+    : !v NurlDbErr key_r ( __page_v2_production_key_bounds st key )
+    ?? key_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    ? ! & . . st config production ( engine_is_page_v2 . . st config engine ) {
+        ^ @ !v NurlDbErr { T 0 }
+    } {}
+    ? > ( vec_len [u] value ) ( page_v2_limited_production_max_value_bytes ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    : i projected ( __page_v2_projected_count_after_put st db_id writes key )
+    ? > projected ( page_v2_limited_production_max_records ) {
+        ^ @ !v NurlDbErr { F @ NurlDbErr { DbProductionProfile } }
+    } {}
+    ^ @ !v NurlDbErr { T 0 }
+}
+
+@ __txn_close_after_commit_apply_failure *EnvState env *TransactionState txs → v {
+    = . env recovery_required T
+    ( lock_release_txn . env locks . txs id )
+    ( txn_writes_reset . txs writes )
+    = . txs active F
+}
+
+@ __int_vec_contains ( Vec i ) values i needle → b {
+    : i n ( vec_len [i] values )
+    : ~ i k 0
+    ~ < k n {
+        : ?i got ( vec_get [i] values k )
+        ?? got {
+            T value → ? == value needle { ^ T } {}
+            F _ → {}
+        }
+        = k + k 1
+    }
+    ^ F
+}
+
+@ __page_writer_gates_exit *EnvState st ( Vec i ) db_ids → v {
+    : i n ( vec_len [i] db_ids )
+    : ~ i k 0
+    ~ < k n {
+        : ?i got ( vec_get [i] db_ids k )
+        ?? got {
+            T db_id → {
+                : ?PageBtree tree_opt ( page_catalog_tree . st page_catalog db_id )
+                ?? tree_opt {
+                    T tree → ( page_cache_writer_exit ( page_btree_cache tree ) )
+                    F _ → {}
+                }
+            }
+            F _ → {}
+        }
+        = k + k 1
+    }
+}
+
+@ __page_writer_gates_enter *EnvState st ( Vec TxnWrite ) writes ( Vec i ) acquired_db_ids → !v NurlDbErr {
+    ? ! ( engine_is_page_v2 . . st config engine ) { ^ @ !v NurlDbErr { T 0 } } {}
+    : i n ( vec_len [TxnWrite] writes )
+    : ~ i k 0
+    ~ < k n {
+        : ?TxnWrite got ( vec_get [TxnWrite] writes k )
+        ?? got {
+            T w → {
+                ? ! ( __int_vec_contains acquired_db_ids . w db_id ) {
+                    : ?PageBtree tree_opt ( page_catalog_tree . st page_catalog . w db_id )
+                    ?? tree_opt {
+                        T tree → {
+                            : !v NurlDbErr gate_r ( page_cache_writer_enter ( page_btree_cache tree ) )
+                            ?? gate_r {
+                                T _ → ( vec_push [i] acquired_db_ids . w db_id )
+                                F e → {
+                                    ( __page_writer_gates_exit st acquired_db_ids )
+                                    ^ @ !v NurlDbErr { F e }
+                                }
+                            }
+                        }
+                        F _ → {
+                            ( __page_writer_gates_exit st acquired_db_ids )
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } }
+                        }
+                    }
                 } {}
             }
             F _ → {}
@@ -672,9 +1074,32 @@ $ `nurl-db/src/cleaner.nu`
     ?? reg_r {
         F e → ^ @ !Environment NurlDbErr { F e }
         T _ → {
+            : ~ EnvOwnerLock owner_lock ( env_owner_lock_none )
+            ? . cfg production {
+                : !EnvOwnerLock NurlDbErr lock_r ( env_owner_lock_acquire home )
+                ?? lock_r {
+                    F e → {
+                        ( __env_registry_unregister home )
+                        ^ @ !Environment NurlDbErr { F e }
+                    }
+                    T lock → {
+                        = owner_lock lock
+                        : !v NurlDbErr manifest_r ( manifest_validate_or_create cfg )
+                        ?? manifest_r {
+                            F e → {
+                                ( env_owner_lock_release owner_lock )
+                                ( __env_registry_unregister home )
+                                ^ @ !Environment NurlDbErr { F e }
+                            }
+                            T _ → {}
+                        }
+                    }
+                }
+            } {}
             : !LogManager NurlDbErr log_r ( log_open cfg )
             ?? log_r {
                 F e → {
+                    ( env_owner_lock_release owner_lock )
                     ( __env_registry_unregister home )
                     ^ @ !Environment NurlDbErr { F e }
                 }
@@ -684,6 +1109,7 @@ $ `nurl-db/src/cleaner.nu`
                     = . cfg_copy log_file_max . cfg log_file_max
                     = . cfg_copy durability . cfg durability
                     = . cfg_copy engine . cfg engine
+                    = . cfg_copy production . cfg production
                     = . st config cfg_copy
                     = . st log log
                     = . st catalog ( vec_new [DbEntry] )
@@ -712,6 +1138,7 @@ $ `nurl-db/src/cleaner.nu`
                     }
                     ? ! page_catalog_ok {
                         ( log_close log )
+                        ( env_owner_lock_release owner_lock )
                         ( __env_registry_unregister ( string_data . . st config home ) )
                         ( env_config_free . st config )
                         ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
@@ -726,6 +1153,8 @@ $ `nurl-db/src/cleaner.nu`
                     = . st open_databases 0
                     = . st open_transactions 0
                     = . st open_cursors 0
+                    = . st recovery_required F
+                    = . st owner_lock owner_lock
                     ? ( engine_is_page_v2 . cfg engine ) {
                         = . st next_db_id ( page_catalog_next_db_id . st page_catalog )
                         = . st next_txn_id ( page_catalog_next_txn_id . st page_catalog )
@@ -736,6 +1165,7 @@ $ `nurl-db/src/cleaner.nu`
                         T _ → ^ @ !Environment NurlDbErr { T @ Environment { # s st } }
                         F e → {
                             ( log_close log )
+                            ( env_owner_lock_release . st owner_lock )
                             ( __env_registry_unregister ( string_data . . st config home ) )
                             ( env_config_free . st config )
                             ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
@@ -761,6 +1191,20 @@ $ `nurl-db/src/cleaner.nu`
     ?? close_r {
         F e → ^ @ !v NurlDbErr { F e }
         T _ → {
+            : ~ b clean_ok T
+            : ~ NurlDbErr clean_err @ NurlDbErr { DbIo }
+            ? . st recovery_required {
+                = clean_ok F
+                = clean_err @ NurlDbErr { DbRecoveryRequired }
+            } {}
+            ? & . . st config production ! . st recovery_required {
+                : !v NurlDbErr clean_r ( manifest_write_state . st config `clean` )
+                ?? clean_r {
+                    T _ → {}
+                    F _ → {}
+                }
+            } {}
+            ( env_owner_lock_release . st owner_lock )
             ( __env_registry_unregister ( string_data . . st config home ) )
             ( env_config_free . st config )
             ( vec_free_with [DbEntry] . st catalog \ DbEntry e → v { ( __db_entry_free e ) } )
@@ -768,6 +1212,9 @@ $ `nurl-db/src/cleaner.nu`
             ( page_catalog_free . st page_catalog )
             ( lock_table_free . st locks )
             ( nurl_free . env ctl )
+            ? ! clean_ok {
+                ^ @ !v NurlDbErr { F clean_err }
+            } {}
             ^ @ !v NurlDbErr { T 0 }
         }
     }
@@ -775,12 +1222,14 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_checkpoint Environment env → !i NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !i NurlDbErr { F e } T _ → {} }
     ? > ( lock_count . st locks ) 0 {
         ^ @ !i NurlDbErr { F @ NurlDbErr { DbLockConflict } }
     } {}
     ? ( engine_is_page_v2 . . st config engine ) {
         ( page_catalog_set_next_txn_id . st page_catalog . st next_txn_id )
-        ^ ( page_catalog_checkpoint . st page_catalog . st log )
+        ^ ( page_catalog_checkpoint_home . st page_catalog . st log ( string_data . . st config home ) )
     } {}
     : !( Vec u ) NurlDbErr payload_r ( __checkpoint_payload st )
     ?? payload_r {
@@ -791,7 +1240,7 @@ $ `nurl-db/src/cleaner.nu`
             ?? append_r {
                 F e → ^ @ !i NurlDbErr { F e }
                 T lsn → {
-                    : !v NurlDbErr sync_r ( log_sync . st log )
+                    : !v NurlDbErr sync_r ( log_checkpoint_sync . st log )
                     ?? sync_r {
                         F e → ^ @ !i NurlDbErr { F e }
                         T _ → ^ @ !i NurlDbErr { T lsn }
@@ -808,6 +1257,9 @@ $ `nurl-db/src/cleaner.nu`
     ?? checkpoint_r {
         F e → ^ @ !CleanerStats NurlDbErr { F e }
         T checkpoint_lsn → {
+            ? ( engine_is_page_v2 . . st config engine ) {
+                ^ ( page_cleaner_clean_home ( string_data . . st config home ) . st page_catalog checkpoint_lsn )
+            } {}
             ^ ( cleaner_retire_before_checkpoint_lsn ( string_data . . st config home ) checkpoint_lsn )
         }
     }
@@ -815,6 +1267,8 @@ $ `nurl-db/src/cleaner.nu`
 
 @ env_open_database Environment env s name → !Database NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !Database NurlDbErr { F e } T _ → {} }
     ? ( engine_is_page_v2 . . st config engine ) {
         : ?i existing_id ( page_catalog_database_id . st page_catalog name )
         ?? existing_id {
@@ -826,7 +1280,15 @@ $ `nurl-db/src/cleaner.nu`
         : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_db_create ) 0 id payload )
         ( vec_free [u] payload )
         ?? append_r {
-            F e → ^ @ !Database NurlDbErr { F e }
+            F e → {
+                ?? e {
+                    DbDurabilityAmbiguous → {
+                        = . st recovery_required T
+                        ^ @ !Database NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                    }
+                    _ → ^ @ !Database NurlDbErr { F e }
+                }
+            }
             T _ → {
                 : !v NurlDbErr ensure_r ( page_catalog_ensure_db . st page_catalog id name )
                 ?? ensure_r {
@@ -913,6 +1375,8 @@ $ `nurl-db/src/cleaner.nu`
 
 @ transaction_begin Environment env → !Transaction NurlDbErr {
     : *EnvState st # *EnvState . env ctl
+    : !v NurlDbErr rr ( __env_recovery_required st )
+    ?? rr { F e → ^ @ !Transaction NurlDbErr { F e } T _ → {} }
     : i txn_id . st next_txn_id
     : ( Vec u ) empty ( format_payload_empty )
     : !i NurlDbErr append_r ( log_append_record . st log ( ndb_record_txn_begin ) txn_id 0 empty )
@@ -948,6 +1412,10 @@ $ `nurl-db/src/cleaner.nu`
     : *DatabaseState dbs # *DatabaseState . db ctl
     ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    : !v NurlDbErr bounds_r ( __page_v2_production_put_bounds env . dbs id . txs writes key value )
+    ?? bounds_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -975,6 +1443,10 @@ $ `nurl-db/src/cleaner.nu`
     : *DatabaseState dbs # *DatabaseState . db ctl
     ? != . txs env . dbs env { ^ @ !v NurlDbErr { F @ NurlDbErr { DbBadFormat } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    : !v NurlDbErr bounds_r ( __page_v2_production_key_bounds env key )
+    ?? bounds_r { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
     : !v NurlDbErr lock_r ( lock_acquire . env locks . txs id . dbs id key )
     ?? lock_r {
         F e → ^ @ !v NurlDbErr { F e }
@@ -1027,19 +1499,63 @@ $ `nurl-db/src/cleaner.nu`
     : *TransactionState txs ( __txn_state tx )
     ? ! . txs active { ^ @ !v NurlDbErr { F @ NurlDbErr { DbTxnClosed } } } {}
     : *EnvState env # *EnvState . txs env
+    : !v NurlDbErr rr ( __env_recovery_required env )
+    ?? rr { F e → ^ @ !v NurlDbErr { F e } T _ → {} }
+    : ( Vec i ) page_write_gates ( vec_new [i] )
+    : !v NurlDbErr gate_r ( __page_writer_gates_enter env . txs writes page_write_gates )
+    ?? gate_r {
+        F e → {
+            ( vec_free [i] page_write_gates )
+            ^ @ !v NurlDbErr { F e }
+        }
+        T _ → {}
+    }
     : ( Vec u ) empty ( format_payload_empty )
     : !i NurlDbErr append_r ( log_append_record . env log ( ndb_record_commit ) . txs id 0 empty )
     ( vec_free [u] empty )
     ?? append_r {
-        F e → ^ @ !v NurlDbErr { F e }
+        F e → {
+            ?? e {
+                DbDurabilityAmbiguous → {
+                    : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
+                    ( __page_writer_gates_exit env page_write_gates )
+                    ( vec_free [i] page_write_gates )
+                    ?? apply_r {
+                        F _ → {
+                            ( __txn_close_after_commit_apply_failure env txs )
+                            ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                        }
+                        T _ → {
+                            ( lock_release_txn . env locks . txs id )
+                            ( txn_writes_reset . txs writes )
+                            = . txs active F
+                            ^ @ !v NurlDbErr { F e }
+                        }
+                    }
+                }
+                _ → {
+                    ( __page_writer_gates_exit env page_write_gates )
+                    ( vec_free [i] page_write_gates )
+                    ( __txn_close_after_storage_failure env txs )
+                    ^ @ !v NurlDbErr { F e }
+                }
+            }
+        }
         T _ → {
             : !v NurlDbErr apply_r ( __apply_writes env . txs writes )
-            ( lock_release_txn . env locks . txs id )
-            ( txn_writes_reset . txs writes )
-            = . txs active F
+            ( __page_writer_gates_exit env page_write_gates )
+            ( vec_free [i] page_write_gates )
             ?? apply_r {
-                F e → ^ @ !v NurlDbErr { F e }
-                T _ → ^ @ !v NurlDbErr { T 0 }
+                F _ → {
+                    ( __txn_close_after_commit_apply_failure env txs )
+                    ^ @ !v NurlDbErr { F @ NurlDbErr { DbRecoveryRequired } }
+                }
+                T _ → {
+                    ( lock_release_txn . env locks . txs id )
+                    ( txn_writes_reset . txs writes )
+                    = . txs active F
+                    ^ @ !v NurlDbErr { T 0 }
+                }
             }
         }
     }

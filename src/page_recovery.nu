@@ -169,28 +169,36 @@ $ `nurl-db/src/page_catalog.nu`
     ^ checkpoint_index
 }
 
-@ __page_load_checkpoint_at PageCatalog catalog LogScanResult scan i checkpoint_index → !i NurlDbErr {
+@ __page_load_checkpoint_at PageCatalog catalog LogScanResult scan i checkpoint_index s home b has_home → !i NurlDbErr {
     ? < checkpoint_index 0 { ^ @ !i NurlDbErr { T 0 } } {}
     : ?NdbRecord checkpoint_rec ( vec_get [NdbRecord] . scan records checkpoint_index )
     ?? checkpoint_rec {
         T rec → {
-            : !v NurlDbErr load_r ( page_catalog_load_payload catalog . rec payload )
-            ?? load_r {
-                F e → ^ @ !i NurlDbErr { F e }
-                T _ → ^ @ !i NurlDbErr { T . rec lsn }
+            ? has_home {
+                : !v NurlDbErr load_r ( page_catalog_load_payload_home catalog . rec payload home . rec lsn )
+                ?? load_r {
+                    F e → ^ @ !i NurlDbErr { F e }
+                    T _ → ^ @ !i NurlDbErr { T . rec lsn }
+                }
+            } {
+                : !v NurlDbErr load_r ( page_catalog_load_payload catalog . rec payload )
+                ?? load_r {
+                    F e → ^ @ !i NurlDbErr { F e }
+                    T _ → ^ @ !i NurlDbErr { T . rec lsn }
+                }
             }
         }
         F _ → ^ @ !i NurlDbErr { F @ NurlDbErr { DbBadFormat } }
     }
 }
 
-@ page_recover_scan LogScanResult scan i page_size → !PageCatalog NurlDbErr {
+@ page_recover_scan_with_home LogScanResult scan i page_size s home b has_home → !PageCatalog NurlDbErr {
     : !PageCatalog NurlDbErr cat_r ( page_catalog_new page_size )
     ?? cat_r {
         F e → ^ @ !PageCatalog NurlDbErr { F e }
         T catalog → {
             : ( Vec PageReplayTxn ) pending ( vec_new [PageReplayTxn] )
-            : !i NurlDbErr checkpoint_r ( __page_load_checkpoint_at catalog scan ( page_recovery_latest_checkpoint_index scan ) )
+            : !i NurlDbErr checkpoint_r ( __page_load_checkpoint_at catalog scan ( page_recovery_latest_checkpoint_index scan ) home has_home )
             : ~ i checkpoint_lsn 0
             ?? checkpoint_r {
                 F e → {
@@ -360,9 +368,21 @@ $ `nurl-db/src/page_catalog.nu`
                 = k + k 1
             }
             ( vec_free_with [PageReplayTxn] pending \ PageReplayTxn tx → v { ( __page_replay_txn_free tx ) } )
+            : !v NurlDbErr verify_r ( page_catalog_verify catalog )
+            ?? verify_r {
+                F e → {
+                    ( page_catalog_free catalog )
+                    ^ @ !PageCatalog NurlDbErr { F e }
+                }
+                T _ → {}
+            }
             ^ @ !PageCatalog NurlDbErr { T catalog }
         }
     }
+}
+
+@ page_recover_scan LogScanResult scan i page_size → !PageCatalog NurlDbErr {
+    ^ ( page_recover_scan_with_home scan page_size `` F )
 }
 
 @ page_recover_home s home i page_size → !PageCatalog NurlDbErr {
@@ -370,7 +390,7 @@ $ `nurl-db/src/page_catalog.nu`
     ?? scan_r {
         F e → ^ @ !PageCatalog NurlDbErr { F e }
         T scan → {
-            : !PageCatalog NurlDbErr recovered ( page_recover_scan scan page_size )
+            : !PageCatalog NurlDbErr recovered ( page_recover_scan_with_home scan page_size home T )
             ( log_scan_result_free scan )
             ^ recovered
         }

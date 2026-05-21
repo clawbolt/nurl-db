@@ -66,7 +66,7 @@ $ `nurl-db/src/log.nu`
                 ? & == . rec kind ( ndb_record_abort ) > . rec txn_id 0 {
                     ( __active_remove active . rec txn_id )
                 } {}
-                ? == . rec kind ( ndb_record_checkpoint ) {
+                ? | == . rec kind ( ndb_record_checkpoint ) == . rec kind ( ndb_record_page_checkpoint ) {
                     ? > . rec lsn checkpoint_lsn {
                         = checkpoint_lsn . rec lsn
                         : ?i file_opt ( vec_get [i] . scan record_files k )
