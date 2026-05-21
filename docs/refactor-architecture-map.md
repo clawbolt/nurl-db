@@ -25,6 +25,8 @@ Unit 2 progress: process-local registry, owner lock, manifest, and production-pr
 
 Unit 3 progress: legacy sorted-tree operations now live behind `src/legacy_engine.nu`, PageV2 public internal operations route through `src/page_engine.nu`, and shared transaction close/cleanup helpers live in `src/txn_runtime.nu`. `src/env.nu` still owns the public facade and recovery-required flag, but engine-specific branches have narrowed to dispatch calls.
 
+Unit 4 progress: PageV2 B+tree types, leaf/internal payload codecs, overflow payload primitives, read-path child selection, and duplicate-page-id detection now live in dedicated modules. `src/page_btree.nu` remains the COW orchestration facade for the mutually recursive mutation/delete algorithms.
+
 ## Target Subsystems
 
 ```mermaid

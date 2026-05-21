@@ -12,6 +12,13 @@ $ `nurl-db/src/page_engine.nu`
 $ `nurl-db/src/page_format.nu`
 $ `nurl-db/src/page_alloc.nu`
 $ `nurl-db/src/page_cache.nu`
+$ `nurl-db/src/page_btree_types.nu`
+$ `nurl-db/src/page_btree_codec.nu`
+$ `nurl-db/src/page_btree_read.nu`
+$ `nurl-db/src/page_btree_mutation.nu`
+$ `nurl-db/src/page_btree_delete.nu`
+$ `nurl-db/src/page_btree_verify.nu`
+$ `nurl-db/src/page_overflow.nu`
 $ `nurl-db/src/page_btree.nu`
 $ `nurl-db/src/page_cursor.nu`
 $ `nurl-db/src/page_catalog.nu`

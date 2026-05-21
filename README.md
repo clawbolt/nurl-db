@@ -54,6 +54,13 @@ Intentionally omitted for now:
 - `src/page_alloc.nu`: page-id allocator primitive for v2 tree work
 - `src/page_file.nu`: durable positional page-file helpers
 - `src/page_cache.nu`: v2 page cache, dirty tracking, and read/write gate
+- `src/page_btree_types.nu`: shared PageV2 B+tree records, state, result structs, and ownership helpers
+- `src/page_btree_codec.nu`: leaf/internal payload codecs and ordered-entry helpers
+- `src/page_overflow.nu`: overflow payload chunk encode/decode primitives
+- `src/page_btree_read.nu`: read-path helpers shared by descent and cursor-facing code
+- `src/page_btree_mutation.nu`: boundary module for COW mutation helpers
+- `src/page_btree_delete.nu`: boundary module for delete/rebalance helpers
+- `src/page_btree_verify.nu`: verification helpers shared by structural checks and overflow traversal
 - `src/page_btree.nu`: v2 page-backed ordered index and structural verification helpers
 - `src/page_cursor.nu`: snapshot cursor over the v2 page-backed index
 - `src/page_catalog.nu`: v2 named database catalog and checkpoint payload

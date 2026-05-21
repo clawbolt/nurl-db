@@ -316,7 +316,7 @@ Any implementation unit that creates a second owner for one of these facts shoul
 - Engine-specific branches in `src/env.nu` shrink to dispatch calls.
 - New engine boundary modules can be reviewed without reading all lifecycle code.
 
-- [ ] **Unit 4: Refactor PageV2 Storage Kernel Boundaries**
+- [x] **Unit 4: Refactor PageV2 Storage Kernel Boundaries**
 
 **Goal:** Split the PageV2 storage kernel into coherent modules around page/tree invariants while preserving exact tree behavior and on-disk format.
 
