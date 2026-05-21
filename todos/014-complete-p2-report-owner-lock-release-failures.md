@@ -1,5 +1,5 @@
 ---
-status: pending
+status: complete
 priority: p2
 issue_id: "014"
 tags: [code-review, reliability, lifecycle, operations]
@@ -78,10 +78,10 @@ To be filled during triage.
 
 ## Acceptance Criteria
 
-- [ ] Owner lock release failure is observable.
-- [ ] `env_close` success means the owner lock was removed or was not held.
-- [ ] If close returns an error due to lock cleanup, the caller retains a valid handle and can retry.
-- [ ] Regression tests cover injected owner-lock cleanup failure.
+- [x] Owner lock release failure is observable.
+- [x] `env_close` success means the owner lock was removed or was not held.
+- [x] If close returns an error due to lock cleanup, the caller retains a valid handle and can retry.
+- [x] Regression tests cover injected owner-lock cleanup failure.
 
 ## Work Log
 
@@ -96,3 +96,14 @@ To be filled during triage.
 **Learnings:**
 - The manifest clean-marker fallback is documented, but owner-lock cleanup needs a stricter contract.
 
+### 2026-05-21 - Completed
+
+**By:** Codex
+
+**Actions:**
+- Changed `env_owner_lock_release` to return `!v NurlDbErr` and report injected or real lock-directory removal failures.
+- Made `env_close` keep enough log state to retry close after owner-lock cleanup failure.
+- Added an `env_lock_test` regression for lock cleanup failure, duplicate-open rejection while the handle is still owned, and successful retry.
+
+**Learnings:**
+- Close retry needs a separate "closed file, retained state" log path so lifecycle cleanup can fail without making the environment handle unretryable.

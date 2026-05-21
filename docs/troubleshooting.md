@@ -20,7 +20,7 @@ A commit record may already be visible in WAL, but the live environment could no
 
 ## `DbIo` From `env_close`
 
-The close path did not finish releasing durable state. The environment handle remains owned by the caller, and duplicate opens stay rejected. Retry `env_close` after the transient failure clears. If only the production manifest clean-marker write failed, close succeeds with a dirty manifest and the next open performs the normal recovery check.
+The close path did not finish releasing durable state, or production owner-lock cleanup failed. The environment handle remains owned by the caller, and duplicate opens stay rejected. Retry `env_close` after the transient failure clears. If only the production manifest clean-marker write failed, close succeeds with a dirty manifest and the next open performs the normal recovery check.
 
 ## `DbDurabilityAmbiguous`
 

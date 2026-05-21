@@ -662,7 +662,7 @@ $ `nurl-db/src/cleaner.nu`
     ? | > . st open_databases 0 | > . st open_transactions 0 > . st open_cursors 0 {
         ^ @ !v NurlDbErr { F @ NurlDbErr { DbHandleOpen } }
     } {}
-    : !v NurlDbErr close_r ( log_close . st log )
+    : !v NurlDbErr close_r ( log_close_keep_state . st log )
     ?? close_r {
         F e → ^ @ !v NurlDbErr { F e }
         T _ → {
@@ -673,7 +673,12 @@ $ `nurl-db/src/cleaner.nu`
                     F _ → {}
                 }
             } {}
-            ( env_owner_lock_release . st owner_lock )
+            : !v NurlDbErr lock_release_r ( env_owner_lock_release . st owner_lock )
+            ?? lock_release_r {
+                F e → ^ @ !v NurlDbErr { F e }
+                T _ → {}
+            }
+            ( log_free_closed . st log )
             ( __env_registry_unregister ( string_data . . st config home ) )
             ( env_config_free . st config )
             ( vec_free_with [LegacyDbEntry] . st catalog \ LegacyDbEntry e → v { ( legacy_db_entry_free e ) } )

@@ -61,11 +61,19 @@ $ `nurl-db/src/errors.nu`
     }
 }
 
-@ env_owner_lock_release EnvOwnerLock lock → v {
+@ env_owner_lock_release EnvOwnerLock lock → !v NurlDbErr {
     ? . lock held {
+        ? ( fault_should_fail ( fault_lock_cleanup ) ) {
+            ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+        } {}
         ? ( file_exists ( string_data . lock path ) ) {
-            : !v IoErr _ ( dir_remove ( string_data . lock path ) )
+            : !v IoErr removed ( dir_remove ( string_data . lock path ) )
+            ?? removed {
+                T _ → {}
+                F _ → ^ @ !v NurlDbErr { F @ NurlDbErr { DbIo } }
+            }
         } {}
     } {}
     ( string_free . lock path )
+    ^ @ !v NurlDbErr { T 0 }
 }
